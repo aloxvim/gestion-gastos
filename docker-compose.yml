@@ -27,6 +27,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    # Mismo nombre de imagen que cron: al reconstruir el backend, cron la usa también
+    image: gestion-gastos-backend
     container_name: gastos_backend
     restart: unless-stopped
     volumes:
@@ -59,10 +61,14 @@ services:
   # Tareas programadas: ejecuta backend/scripts/cron.php una vez al mes (avisos y
   # eliminación de usuarios inactivos, limpieza de sesiones/códigos/tokens caducados).
   # Misma imagen y variables que el backend; ver backend/scripts/programador_mensual.sh
+  # No tiene build propio: usa la imagen que construye el servicio backend, así nunca
+  # se queda con una versión de PHP más vieja que la del backend.
   cron:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: gestion-gastos-backend
+    pull_policy: never
+    depends_on:
+      - db
+      - backend
     container_name: gastos_cron
     restart: unless-stopped
     command: ["sh", "/var/www/html/scripts/programador_mensual.sh"]
@@ -73,8 +79,6 @@ services:
       - ./uploads:/var/www/html/uploads
       # Mes de la última ejecución (ver programador_mensual.sh)
       - ./cron-data:/var/lib/gastos-cron
-    depends_on:
-      - db
     environment: *backend-env
     networks:
       - gastos_network

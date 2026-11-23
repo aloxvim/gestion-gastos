@@ -1,4 +1,4 @@
-FROM php:8.2.36-apache
+FROM php:8.4.28-apache
 
 # Instalar extensiones necesarias
 RUN apt-get update && apt-get install -y \

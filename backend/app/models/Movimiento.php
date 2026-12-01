@@ -1120,18 +1120,18 @@ class Movimiento
     }
 
     /**
-     * Ingresos y gastos reales de un usuario en un periodo, para el análisis con IA.
-     * Excluye los "mover dinero", que no son ni ingreso ni gasto.
+     * Ingresos y gastos sin categoría de un usuario (para sugerírsela con IA).
+     * Nunca incluye los "mover dinero", que no llevan categoría.
+     * $filters: fecha_desde, fecha_hasta (opcionales)
      */
-    public function findForAnalysis($idUsuario, $filters = [])
+    public function findSinCategoria($idUsuario, $filters = [])
     {
-        $sql = "SELECT m.id, m.tipo, m.cantidad, m.notas, m.fecha_movimiento, m.id_categoria,
-                       c.nombre AS cuenta_nombre, c.moneda, " . self::CATEGORIA_COLUMNS . "
+        $sql = "SELECT m.id, m.tipo, m.cantidad, m.notas, m.fecha_movimiento, c.moneda
                 FROM movimientos m
                 INNER JOIN cuentas c ON m.id_cuenta = c.id
-                " . self::CATEGORIA_JOIN . "
                 WHERE c.id_usuario = :id_usuario
-                AND m.id_transferencia IS NULL";
+                AND m.id_transferencia IS NULL
+                AND m.id_categoria IS NULL";
 
         $params = ['id_usuario' => $idUsuario];
 
@@ -1139,6 +1139,75 @@ class Movimiento
         $sql .= " ORDER BY m.fecha_movimiento DESC";
 
         return $this->db->fetchAll($sql, $params);
+    }
+
+    /**
+     * Pone la categoría a varios movimientos del usuario a la vez. Solo cambia
+     * los que siguen sin categoría y no son "mover dinero" (si el usuario les
+     * puso una a mano mientras tanto, se respeta). Devuelve cuántos cambió.
+     *
+     * El UPDATE dispara el trigger de balance, pero como no cambian ni el tipo,
+     * ni la cantidad, ni la cuenta, el saldo queda igual.
+     */
+    public function asignarCategoria($idUsuario, $idCategoria, array $ids)
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (empty($ids)) {
+            return 0;
+        }
+
+        $marcadores = [];
+        $params = ['usuario' => $idUsuario];
+        foreach ($ids as $k => $id) {
+            $marcadores[] = ":id{$k}";
+            $params["id{$k}"] = $id;
+        }
+
+        // Primero se eligen los válidos (del usuario, sin categoría y que no son
+        // "mover dinero") y luego se actualizan solo en movimientos: MySQL no
+        // deja un UPDATE que una cuentas, porque el trigger de saldo la modifica
+        $validos = array_column($this->db->fetchAll(
+            "SELECT m.id
+             FROM movimientos m
+             INNER JOIN cuentas c ON c.id = m.id_cuenta
+             WHERE c.id_usuario = :usuario
+               AND m.id_transferencia IS NULL
+               AND m.id_categoria IS NULL
+               AND m.id IN (" . implode(',', $marcadores) . ")
+             FOR UPDATE",
+            $params
+        ), 'id');
+
+        if (empty($validos)) {
+            return 0;
+        }
+
+        $params = ['categoria' => (int) $idCategoria];
+        $marcadores = [];
+        foreach ($validos as $k => $id) {
+            $marcadores[] = ":id{$k}";
+            $params["id{$k}"] = (int) $id;
+        }
+
+        $stmt = $this->db->query(
+            "UPDATE movimientos SET id_categoria = :categoria
+             WHERE id_categoria IS NULL AND id IN (" . implode(',', $marcadores) . ")",
+            $params
+        );
+
+        return $stmt->rowCount();
+    }
+
+    /**
+     * Número de ingresos y gastos sin categoría del usuario
+     */
+    public function countSinCategoria($idUsuario)
+    {
+        return (int) $this->db->fetchColumn(
+            "SELECT COUNT(*) FROM movimientos m INNER JOIN cuentas c ON c.id = m.id_cuenta
+             WHERE c.id_usuario = :u AND m.id_transferencia IS NULL AND m.id_categoria IS NULL",
+            ['u' => $idUsuario]
+        );
     }
 
     /**

@@ -245,7 +245,7 @@ $router->get('/charts', function () {
     $controller->get($userId);
 }, [AuthMiddleware::class]);
 
-// Análisis con IA (Google Gemini)
+// IA (Google Gemini): sugerir categorías para los movimientos que no tienen
 $router->get('/analysis/config', function () {
     $userId = $GLOBALS['current_user']['id'];
     $controller = new AnalysisController();
@@ -264,10 +264,16 @@ $router->delete('/analysis/key', function () {
     $controller->deleteKey($userId);
 }, [AuthMiddleware::class]);
 
-$router->post('/analysis', function () {
+$router->post('/analysis/suggest', function () {
     $userId = $GLOBALS['current_user']['id'];
     $controller = new AnalysisController();
-    $controller->analyze($userId);
+    $controller->suggest($userId);
+}, [AuthMiddleware::class]);
+
+$router->post('/analysis/apply', function () {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new AnalysisController();
+    $controller->apply($userId);
 }, [AuthMiddleware::class]);
 
 // ============================================

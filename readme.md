@@ -16,10 +16,13 @@ Aplicación web completa para la gestión de ingresos y gastos personales, con b
 - ✅ Balance automático con triggers SQL
 - ✅ Metas de ahorro con seguimiento
 - ✅ Archivos adjuntos (PDF e imágenes, hasta 5 MB), también al mover dinero
-- ✅ Búsqueda de movimientos por anotaciones y filtros por cuenta, tipo y fechas
+- ✅ **Categorías** en los ingresos y gastos (comunes a todos los usuarios; las gestiona el propietario)
+- ✅ Búsqueda de movimientos por anotaciones y filtros por cuenta, tipo, categoría y fechas
+- ✅ **Resumen mensual**: ingresos, gastos y ahorro frente al mes anterior, ingresos y gastos por categoría y saldo de cada cuenta; opcionalmente por correo el día 1
+- ✅ **Gráficas** de evolución (6, 12 o 24 meses): ingresos y gastos, ahorro, saldo total y gastos por categoría
+- ✅ **Sugerir categorías con IA** (Google Gemini): propone una categoría para los movimientos que no tienen, a partir de sus anotaciones, y tú confirmas cuáles se guardan
 - ✅ Copias de seguridad en JSON con adjuntos incluidos (importación de hasta 256 MB)
 - ✅ Modo oscuro (claro, oscuro o según el sistema)
-- ✅ **Análisis con IA** (Google Gemini): cuánto has gastado e ingresado por categoría, deducida de tus anotaciones
 
 ### 🔐 Seguridad
 - ✅ Sesiones con tokens aleatorios que caducan
@@ -34,7 +37,8 @@ Aplicación web completa para la gestión de ingresos y gastos personales, con b
 - ✅ Gestión de usuarios
 - ✅ Historial de acciones (auditoría)
 - ✅ Estadísticas del sistema
-- ✅ Gestión de etiquetas
+- ✅ Gestión de etiquetas de cuentas
+- ✅ Gestión de categorías de movimientos (crear, renombrar, eliminar y fusionar)
 
 ### 🤖 Bot de Telegram
 - ✅ Inicio de sesión desde Telegram (con 2FA)
@@ -184,7 +188,9 @@ Si la actualización incluye cambios en la base de datos, **aplica la migración
 | Migración | Cambio |
 |-----------|--------|
 | `001_mover_dinero.sql` | Añade `id_transferencia` a `movimientos` para "Mover dinero" |
-| `002_analisis_ia.sql` | Crea la tabla `configuracion_ia` (clave API de Gemini de cada usuario) para el análisis con IA |
+| `002_analisis_ia.sql` | Crea la tabla `configuracion_ia` (clave API de Gemini de cada usuario) |
+| `003_categorias.sql` | Crea la tabla `categorias` (con unas de partida) y añade `id_categoria` a `movimientos` |
+| `004_resumen_mensual.sql` | Añade `resumen_mensual` a `usuarios` (recibir el resumen por correo; desactivado por defecto) |
 
 Para aplicar una:
 
@@ -284,7 +290,8 @@ Todas las rutas están en `backend/public/api/index.php`. Las protegidas necesit
 /balance        # Ver balance
 /cuentas        # Listar cuentas
 /movimientos    # Ver últimos movimientos
-/nuevo          # Crear ingreso o gasto
+/resumen [mes]  # Resumen mensual (por defecto, el mes anterior)
+/nuevo          # Crear ingreso o gasto (con categoría opcional)
 /mover          # Mover dinero entre tus cuentas
 /eliminar [ID]  # Eliminar movimiento
 /logout         # Cerrar sesión
@@ -338,8 +345,14 @@ Los triggers SQL actualizan el balance automáticamente al crear, editar o elimi
 ### Mover Dinero
 Pasar dinero de una cuenta a otra (por ejemplo, ingresar efectivo en el banco) se guarda como una salida y una entrada enlazadas. Los saldos de ambas cuentas se actualizan, pero no cuenta como gasto ni como ingreso: así las estadísticas reflejan solo lo que realmente gastas.
 
-### Análisis con IA
-Cada usuario guarda su propia clave API gratuita de [Google AI Studio](https://aistudio.google.com/apikey) en Configuración → Análisis IA. Como los movimientos no tienen categoría, Gemini la deduce de las anotaciones; los importes los suma la aplicación, así que las cifras son exactas aunque la clasificación pueda fallar. A Google solo se envían las anotaciones y los importes, no los nombres de las cuentas ni las fechas. Los "Mover dinero" no cuentan; cualquier otro ingreso o gasto se suma siempre, diga lo que diga su anotación (los traspasos antiguos anotados como gasto + ingreso conviene sustituirlos por un "Mover dinero"). Si un modelo está saturado o ha agotado su cuota gratuita, se prueba el siguiente (por defecto `gemini-flash-latest`, `gemini-flash-lite-latest` y `gemini-2.5-flash`); la lista se cambia con `GEMINI_MODEL` en `.env`, separada por comas.
+### Categorías
+Cada ingreso o gasto puede tener una categoría. Son comunes a todos los usuarios y las gestiona el propietario en Administración → Categorías; cualquiera vale para ingresos y gastos. Una categoría con movimientos no se puede eliminar, pero sí **fusionar** con otra: sus movimientos pasan a la otra y ella desaparece. Los "Mover dinero" no llevan categoría.
+
+### Resumen Mensual y Gráficas
+En Informes → Resumen mensual ves cualquier mes: ingresos, gastos y ahorro comparados con el mes anterior, ingresos y gastos por categoría y el saldo de cada cuenta a final de mes. Si lo activas en esa misma página, el día 1 te llega por correo el del mes anterior. En Informes → Gráficas tienes la evolución de los últimos 6, 12 o 24 meses. Los "Mover dinero" no cuentan como ingreso ni gasto, pero sí en el saldo.
+
+### Sugerir Categorías con IA
+Para clasificar de golpe los movimientos que no tienen categoría (por ejemplo, los anteriores a que existieran). Cada usuario guarda su propia clave API gratuita de [Google AI Studio](https://aistudio.google.com/apikey) en Configuración → IA, y desde Movimientos → Sugerir categorías la IA propone una de las categorías existentes para cada anotación. No se guarda nada hasta que revisas la lista y confirmas. A Google solo se envían las anotaciones y los nombres de las categorías, no importes, fechas ni cuentas. Si un modelo está saturado o ha agotado su cuota gratuita, se prueba el siguiente (por defecto `gemini-flash-latest`, `gemini-flash-lite-latest` y `gemini-2.5-flash`); la lista se cambia con `GEMINI_MODEL` en `.env`, separada por comas.
 
 ### Metas de Ahorro
 Configura objetivos de ahorro y ve tu progreso en tiempo real.
@@ -370,18 +383,16 @@ Adjunta recibos, facturas o comprobantes (PDF, imágenes hasta 5 MB).
 - Enviar un recordatorio a los usuarios sin iniciar sesión desde hace 1 año
 - Avisar a los 18 meses de que la cuenta se eliminará
 - Eliminar las cuentas inactivas durante más de 2 años
+- Enviar el resumen del mes anterior a quien lo haya activado (una sola vez por mes, y solo si tuvo ingresos o gastos)
 - Limpiar sesiones y tokens caducados
 
-**No se ejecuta automáticamente**: hay que programarlo en el servidor. Por ejemplo, para el día 1 de cada mes a las 3:00, añade con `crontab -e`:
+Lo ejecuta el contenedor `cron` una vez al mes. Si el equipo estaba apagado el día 1, se ejecuta en cuanto vuelve a arrancar. Su salida se ve con `docker compose logs cron`.
 
-```
-0 3 1 * * docker exec gastos_backend php /var/www/html/scripts/cron.php >> $HOME/gastos_cron.log 2>&1
-```
-
-Para ejecutarlo manualmente:
+Para ejecutarlo manualmente, o simularlo sin enviar ni borrar nada:
 
 ```bash
 docker exec gastos_backend php /var/www/html/scripts/cron.php
+docker exec gastos_backend php /var/www/html/scripts/cron.php --simular
 ```
 
 ## 🩺 Solución de Problemas

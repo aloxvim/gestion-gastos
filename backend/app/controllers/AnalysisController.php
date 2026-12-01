@@ -3,13 +3,13 @@
 // ============================================
 // AnalysisController.php
 // ============================================
-// Análisis de ingresos y gastos con IA (Google Gemini).
+// IA (Google Gemini) para sugerir categorías.
 //
-// Los movimientos con categoría asignada se agrupan en ella tal cual. Para los
-// que no la tienen, Gemini la deduce de las anotaciones (prefiriendo los
-// nombres de las categorías de la aplicación). A la IA solo se le pide
-// clasificar; los importes los suma PHP, para que las cifras sean exactas. Se envían a Google las anotaciones y los importes, pero
-// no los nombres de las cuentas ni las fechas.
+// Gemini lee las anotaciones de los ingresos y gastos que no tienen categoría
+// y propone una de las categorías de la aplicación para cada una. El usuario
+// revisa las sugerencias y confirma cuáles se guardan: la IA nunca cambia nada
+// por su cuenta. A Google solo se envían las anotaciones (sin importes, fechas
+// ni nombres de cuentas) y la lista de categorías.
 
 namespace Controllers;
 
@@ -21,12 +21,17 @@ use Models\Movimiento;
 
 class AnalysisController
 {
-    private const CATEGORIA_SIN_NOTA = 'Sin anotación';
-    private const CATEGORIA_OTROS = 'Otros';
+    // Respuesta de la IA cuando ninguna categoría encaja
+    private const NINGUNA = 'Ninguna';
 
-    // Anotaciones distintas como máximo por análisis (para no pasar del límite gratuito)
-    private const MAX_GRUPOS = 1500;
+    // Anotaciones distintas por petición: con más, la respuesta tarda y falla
+    // más en la cuota gratuita. Si hay más, se envían las más repetidas y el
+    // usuario puede pedir otra tanda después de aplicar.
+    private const MAX_GRUPOS = 300;
     private const MAX_LONGITUD_NOTA = 200;
+
+    // Movimientos que se pueden categorizar en una sola petición de "aplicar"
+    private const MAX_APLICAR = 5000;
 
     private $configModel;
     private $movimientoModel;
@@ -39,7 +44,7 @@ class AnalysisController
 
     /**
      * Estado de la configuración: si hay clave guardada (solo sus últimos
-     * caracteres) y si el usuario ya tiene movimientos
+     * caracteres) y cuántos movimientos quedan sin categoría
      */
     public function getConfig($userId)
     {
@@ -50,7 +55,7 @@ class AnalysisController
                 'config' => [
                     'clave_configurada' => $clave !== null,
                     'clave_final' => $clave !== null ? substr($clave, -4) : null,
-                    'tiene_movimientos' => $this->movimientoModel->countByUser($userId) > 0,
+                    'sin_categoria' => $this->movimientoModel->countSinCategoria($userId),
                 ]
             ]);
 
@@ -112,20 +117,20 @@ class AnalysisController
     }
 
     /**
-     * Analizar los ingresos y gastos de un periodo
+     * POST /analysis/suggest  { fecha_desde?, fecha_hasta? }
+     * Agrupa los movimientos sin categoría por tipo y anotación y pide a la IA
+     * una categoría para cada grupo. No guarda nada.
      */
-    public function analyze($userId)
+    public function suggest($userId)
     {
         try {
             $clave = $this->configModel->getClave($userId);
-
             if ($clave === null) {
                 jsonError("Primero guarda tu clave API de Google AI Studio en Configuración", 400);
             }
 
             $data = json_decode(file_get_contents('php://input'), true) ?? [];
             $filters = [];
-
             foreach (['fecha_desde', 'fecha_hasta'] as $campo) {
                 if (!empty($data[$campo])) {
                     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $data[$campo])) {
@@ -135,131 +140,85 @@ class AnalysisController
                 }
             }
 
-            $movimientos = $this->movimientoModel->findForAnalysis($userId, $filters);
+            $categorias = (new Categoria())->getAll();
+            if (empty($categorias)) {
+                jsonError("Todavía no hay categorías. El propietario puede crearlas en Administración", 400);
+            }
 
-            // Agrupar por tipo + categoría asignada + anotación, para enviar cada
-            // anotación una sola vez. Los que ya tienen categoría también se envían
-            // (con ella) para que la IA tenga contexto y la tenga en cuenta en las
-            // observaciones, pero su categoría no se cambia.
+            $movimientos = $this->movimientoModel->findSinCategoria($userId, $filters);
+
+            // Agrupar por tipo + anotación (sin distinguir mayúsculas ni espacios)
             $grupos = [];
-            $grupoDeMovimiento = [];
-
-            foreach ($movimientos as $i => $mov) {
+            $sinNota = 0;
+            foreach ($movimientos as $mov) {
                 $nota = trim(preg_replace('/\s+/u', ' ', (string) $mov['notas']));
-                $asignada = $mov['categoria_nombre'] ?? null;
-
-                if ($nota === '' && $asignada === null) {
-                    $grupoDeMovimiento[$i] = null;
+                if ($nota === '') {
+                    $sinNota++;
                     continue;
                 }
 
-                $claveGrupo = $mov['tipo'] . '|' . ($mov['id_categoria'] ?? '') . '|' . mb_strtolower($nota);
-
-                if (!isset($grupos[$claveGrupo])) {
-                    $grupos[$claveGrupo] = [
-                        'tipo' => $mov['tipo'],
-                        'nota' => mb_substr($nota, 0, self::MAX_LONGITUD_NOTA),
-                        'categoria' => $asignada,
-                        'veces' => 0,
-                        'centimos' => 0,
-                    ];
-                }
-
-                $grupos[$claveGrupo]['veces']++;
-                $grupos[$claveGrupo]['centimos'] += $this->centimos($mov['cantidad']);
-                $grupoDeMovimiento[$i] = $claveGrupo;
-            }
-
-            if (count($grupos) > self::MAX_GRUPOS) {
-                jsonError("Hay demasiadas anotaciones distintas en este periodo (" . count($grupos) . "). Elige un periodo más corto", 400);
-            }
-
-            $categoriaDeGrupo = [];
-            $observaciones = [];
-
-            if (!empty($grupos)) {
-                $resultado = $this->clasificar($clave, array_values($grupos));
-                $clavesGrupos = array_keys($grupos);
-
-                foreach ($resultado['clasificacion'] ?? [] as $item) {
-                    $n = (int) ($item['n'] ?? 0);
-                    $categoria = trim((string) ($item['categoria'] ?? ''));
-
-                    if (isset($clavesGrupos[$n - 1]) && $categoria !== '') {
-                        $categoriaDeGrupo[$clavesGrupos[$n - 1]] = mb_substr($categoria, 0, 50);
-                    }
-                }
-
-                // La categoría elegida por el usuario manda sobre la de la IA
-                foreach ($grupos as $claveGrupo => $g) {
-                    if ($g['categoria'] !== null) {
-                        $categoriaDeGrupo[$claveGrupo] = $g['categoria'];
-                    }
-                }
-
-                $observaciones = array_values(array_filter(
-                    array_map('trim', $resultado['observaciones'] ?? []),
-                    fn($o) => is_string($o) && $o !== ''
-                ));
-            }
-
-            // Sumar por tipo y categoría (en céntimos, para evitar errores de redondeo)
-            $resumen = [
-                'ingreso' => $this->resumenVacio(),
-                'retirada' => $this->resumenVacio(),
-            ];
-
-            foreach ($movimientos as $i => $mov) {
-                $grupo = $grupoDeMovimiento[$i];
-                $categoria = $grupo === null
-                    ? self::CATEGORIA_SIN_NOTA
-                    : ($categoriaDeGrupo[$grupo] ?? self::CATEGORIA_OTROS);
-                // Deducida por la IA (o sin poder deducir) frente a asignada por el usuario
-                $deducida = empty($mov['categoria_nombre']);
-
-                $moneda = $mov['moneda'] ?: 'EUR';
-                $centimos = $this->centimos($mov['cantidad']);
-                $r = &$resumen[$mov['tipo']];
-
-                if (!isset($r['categorias'][$categoria])) {
-                    $r['categorias'][$categoria] = [
-                        'nombre' => $categoria,
-                        'num_movimientos' => 0,
-                        'num_deducidos' => 0,
-                        'totales' => [],
-                        'movimientos' => [],
-                    ];
-                }
-
-                $c = &$r['categorias'][$categoria];
-                $c['num_movimientos']++;
-                if ($deducida) {
-                    $c['num_deducidos']++;
-                }
-                $c['totales'][$moneda] = ($c['totales'][$moneda] ?? 0) + $centimos;
-                $c['movimientos'][] = [
-                    'id' => (int) $mov['id'],
-                    'fecha_movimiento' => $mov['fecha_movimiento'],
-                    'cantidad' => $mov['cantidad'],
-                    'moneda' => $moneda,
-                    'notas' => $mov['notas'],
-                    'cuenta_nombre' => $mov['cuenta_nombre'],
-                    'categoria_asignada' => !$deducida,
+                $claveGrupo = $mov['tipo'] . '|' . mb_strtolower($nota);
+                $grupos[$claveGrupo] ??= [
+                    'tipo' => $mov['tipo'],
+                    'nota' => $nota,
+                    'veces' => 0,
+                    'totales' => [],
+                    'movimiento_ids' => [],
+                    'ultima_fecha' => $mov['fecha_movimiento'],
                 ];
-
-                $r['totales'][$moneda] = ($r['totales'][$moneda] ?? 0) + $centimos;
-
-                unset($c, $r);
+                $g = &$grupos[$claveGrupo];
+                $g['veces']++;
+                $moneda = $mov['moneda'] ?: 'EUR';
+                $g['totales'][$moneda] = ($g['totales'][$moneda] ?? 0) + (int) round(((float) $mov['cantidad']) * 100);
+                $g['movimiento_ids'][] = (int) $mov['id'];
+                unset($g);
             }
 
-            logAction($userId, 'ha analizado sus movimientos con IA');
+            // Las más repetidas primero: con una tanda se categoriza la mayor parte
+            $grupos = array_values($grupos);
+            usort($grupos, fn($a, $b) => $b['veces'] <=> $a['veces'] ?: strcmp($b['ultima_fecha'], $a['ultima_fecha']));
+            $pendientes = max(0, count($grupos) - self::MAX_GRUPOS);
+            $grupos = array_slice($grupos, 0, self::MAX_GRUPOS);
 
-            jsonSuccess("Análisis completado", [
-                'analisis' => [
-                    'ingresos' => $this->formatearResumen($resumen['ingreso']),
-                    'gastos' => $this->formatearResumen($resumen['retirada']),
-                    'observaciones' => $observaciones,
-                    'num_movimientos' => count($movimientos),
+            $sugerencias = [];
+            if (!empty($grupos)) {
+                $porNombre = [];
+                foreach ($categorias as $cat) {
+                    $porNombre[mb_strtolower($cat['nombre'])] = $cat;
+                }
+
+                $respuesta = $this->pedirSugerencias($clave, $grupos, array_column($categorias, 'nombre'));
+
+                foreach ($respuesta['clasificacion'] ?? [] as $item) {
+                    $n = (int) ($item['n'] ?? 0);
+                    $nombre = mb_strtolower(trim((string) ($item['categoria'] ?? '')));
+                    if (isset($grupos[$n - 1], $porNombre[$nombre])) {
+                        $sugerencias[$n - 1] = $porNombre[$nombre];
+                    }
+                }
+            }
+
+            $resultado = [];
+            foreach ($grupos as $i => $g) {
+                $cat = $sugerencias[$i] ?? null;
+                $resultado[] = [
+                    'tipo' => $g['tipo'],
+                    'nota' => $g['nota'],
+                    'veces' => $g['veces'],
+                    'totales' => array_map(fn($c) => round($c / 100, 2), $g['totales']),
+                    'movimiento_ids' => $g['movimiento_ids'],
+                    'sugerencia' => $cat ? ['id' => (int) $cat['id'], 'nombre' => $cat['nombre']] : null,
+                ];
+            }
+
+            logAction($userId, 'ha pedido a la IA sugerencias de categorías');
+
+            jsonSuccess("Sugerencias obtenidas", [
+                'sugerencias' => [
+                    'grupos' => $resultado,
+                    'sin_categoria' => count($movimientos),
+                    'sin_nota' => $sinNota,
+                    'grupos_pendientes' => $pendientes,
                 ]
             ]);
 
@@ -269,54 +228,84 @@ class AnalysisController
     }
 
     /**
-     * Pide a Gemini una categoría para cada anotación y unas observaciones
+     * POST /analysis/apply  { asignaciones: [{ id_categoria, movimiento_ids: [..] }] }
+     * Guarda las categorías que el usuario ha confirmado
      */
-    private function clasificar($clave, $grupos)
+    public function apply($userId)
     {
-        $otros = self::CATEGORIA_OTROS;
+        try {
+            $data = json_decode(file_get_contents('php://input'), true) ?? [];
+            $asignaciones = $data['asignaciones'] ?? null;
 
-        // Las categorías de la aplicación, para que la IA use los mismos nombres
-        $nombres = array_column((new Categoria())->getAll(), 'nombre');
-        $listaCategorias = $nombres
-            ? implode(', ', $nombres)
-            : 'Alimentación, Restaurantes, Transporte, Hogar, Suministros, Salud, Ocio, Nómina, Ventas, Regalos';
+            if (!is_array($asignaciones) || empty($asignaciones)) {
+                jsonError("No hay ninguna categoría que aplicar", 400);
+            }
+
+            $total = array_sum(array_map(fn($a) => is_array($a['movimiento_ids'] ?? null) ? count($a['movimiento_ids']) : 0, $asignaciones));
+            if ($total > self::MAX_APLICAR) {
+                jsonError("Demasiados movimientos a la vez (máximo " . self::MAX_APLICAR . ")", 400);
+            }
+
+            $categoriaModel = new Categoria();
+            $pdo = Database::getInstance()->getConnection();
+            $pdo->beginTransaction();
+            try {
+                $cambiados = 0;
+                foreach ($asignaciones as $a) {
+                    $idCategoria = $categoriaModel->validarParaMovimiento($a['id_categoria'] ?? null);
+                    if ($idCategoria === null || !is_array($a['movimiento_ids'] ?? null)) {
+                        continue;
+                    }
+                    $cambiados += $this->movimientoModel->asignarCategoria($userId, $idCategoria, $a['movimiento_ids']);
+                }
+                $pdo->commit();
+            } catch (\Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
+            }
+
+            logAction($userId, "ha categorizado {$cambiados} movimientos con las sugerencias de la IA");
+
+            jsonSuccess("Categorías guardadas en {$cambiados} movimientos", [
+                'cambiados' => $cambiados,
+                'sin_categoria' => $this->movimientoModel->countSinCategoria($userId),
+            ]);
+
+        } catch (\Exception $e) {
+            $this->handleError($e);
+        }
+    }
+
+    /**
+     * Pide a Gemini una de las categorías existentes para cada anotación
+     */
+    private function pedirSugerencias($clave, $grupos, $nombresCategorias)
+    {
+        $ninguna = self::NINGUNA;
+        $lista = implode(', ', $nombresCategorias);
 
         $instrucciones = <<<TXT
-Clasificas los movimientos de una aplicación personal de gastos. Recibes una lista
-numerada de anotaciones que el usuario escribió en sus movimientos. Cada línea tiene:
-número | tipo (GASTO o INGRESO) | veces que aparece | importe total | categoría | anotación.
+Ayudas a clasificar los movimientos de una aplicación personal de gastos. Recibes una
+lista numerada de anotaciones que el usuario escribió en sus ingresos y gastos. Cada
+línea tiene: número | tipo (GASTO o INGRESO) | anotación.
 
-En la columna "categoría", "?" significa que el movimiento no tiene categoría y
-debes deducirla. Si trae un nombre, es la que eligió el usuario: devuélvela tal
-cual y úsala como pista para clasificar anotaciones parecidas.
+Para cada número elige UNA de estas categorías, escrita exactamente igual:
+{$lista}.
 
-Asigna a cada número una categoría corta en español:
-- Usa preferentemente las categorías de la aplicación, escritas exactamente igual:
-  {$listaCategorias}.
-  Solo si ninguna encaja, crea otra corta, y repite exactamente el mismo nombre para
-  cosas del mismo tipo.
-- Todos los movimientos de la lista cuentan como gasto o ingreso real. No crees
-  categorías de traspasos ni de movimientos entre cuentas: si la anotación habla de
-  sacar dinero del cajero, recargar una tarjeta o pasar dinero de un sitio a otro,
-  ponle una categoría descriptiva normal (por ejemplo, "Efectivo" o "Recargas").
-- Si la anotación no permite saber de qué se trata, usa "{$otros}".
+- Elige la que mejor describa la anotación, teniendo en cuenta si es un gasto o un
+  ingreso, aunque cualquier categoría se puede usar con los dos.
+- Si ninguna encaja o la anotación no permite saber de qué se trata, responde "{$ninguna}".
+  Es mejor "{$ninguna}" que una categoría dudosa: el usuario revisará la lista.
 - Devuelve una entrada en "clasificacion" por cada número de la lista.
-
-En "observaciones" escribe entre 2 y 4 frases breves en español, dirigidas al usuario
-(de tú), sobre patrones útiles de sus gastos e ingresos. No inventes datos que no
-estén en la lista y no des totales: la aplicación los calcula por su cuenta.
 TXT;
 
         $lineas = [];
         foreach ($grupos as $i => $g) {
             $lineas[] = sprintf(
-                '%d | %s | %d | %s | %s | %s',
+                '%d | %s | %s',
                 $i + 1,
                 $g['tipo'] === 'ingreso' ? 'INGRESO' : 'GASTO',
-                $g['veces'],
-                number_format($g['centimos'] / 100, 2, '.', ''),
-                $g['categoria'] ?? '?',
-                $g['nota'] !== '' ? $g['nota'] : '(sin anotación)'
+                mb_substr($g['nota'], 0, self::MAX_LONGITUD_NOTA)
             );
         }
 
@@ -329,51 +318,17 @@ TXT;
                         'type' => 'OBJECT',
                         'properties' => [
                             'n' => ['type' => 'INTEGER'],
-                            'categoria' => ['type' => 'STRING'],
+                            // enum: la IA solo puede responder con categorías que existen
+                            'categoria' => ['type' => 'STRING', 'enum' => array_values(array_unique(array_merge($nombresCategorias, [$ninguna])))],
                         ],
                         'required' => ['n', 'categoria'],
                     ],
                 ],
-                'observaciones' => [
-                    'type' => 'ARRAY',
-                    'items' => ['type' => 'STRING'],
-                ],
             ],
-            'required' => ['clasificacion', 'observaciones'],
+            'required' => ['clasificacion'],
         ];
 
         return (new Gemini($clave))->generarJSON($instrucciones, implode("\n", $lineas), $schema);
-    }
-
-    private function resumenVacio()
-    {
-        return ['totales' => [], 'categorias' => []];
-    }
-
-    /**
-     * Pasa los céntimos a euros y ordena las categorías de mayor a menor importe
-     */
-    private function formatearResumen($resumen)
-    {
-        $aEuros = fn($totales) => array_map(fn($c) => round($c / 100, 2), $totales);
-
-        $categorias = array_values($resumen['categorias']);
-        usort($categorias, fn($a, $b) => array_sum($b['totales']) <=> array_sum($a['totales']));
-
-        foreach ($categorias as &$c) {
-            $c['totales'] = $aEuros($c['totales']);
-        }
-        unset($c);
-
-        return [
-            'totales' => $aEuros($resumen['totales']),
-            'categorias' => $categorias,
-        ];
-    }
-
-    private function centimos($cantidad)
-    {
-        return (int) round(((float) $cantidad) * 100);
     }
 
     /**

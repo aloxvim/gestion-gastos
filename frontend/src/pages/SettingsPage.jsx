@@ -69,7 +69,7 @@ const AppearanceTab = () => {
   );
 };
 
-// AI Tab (clave API de Google AI Studio para el análisis con IA)
+// AI Tab (clave API de Google AI Studio para sugerir categorías con IA)
 const AITab = () => {
   const [config, setConfig] = useState(null);
   const [clave, setClave] = useState('');
@@ -117,35 +117,14 @@ const AITab = () => {
 
   return (
     <div className="space-y-6">
-      {config?.tiene_movimientos && (
-        <div className="flex gap-3 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-          <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
-          <div className="text-sm text-yellow-900 space-y-2">
-            <p className="font-medium">Revisa tus movimientos antiguos entre cuentas</p>
-            <p>
-              Antes de existir «Mover dinero», pasar dinero entre tus propias cuentas se
-              anotaba como un gasto y un ingreso normales. Por ejemplo, recargar 20 € en
-              una Paysafecard con efectivo quedaba como un gasto de 20 € en efectivo y un
-              ingreso de 20 € en la tarjeta; al gastarlos después, el análisis vería
-              40 € de gastos en lugar de 20 €.
-            </p>
-            <p>
-              El análisis cuenta todos los ingresos y gastos tal y como están, diga lo
-              que diga la anotación; solo deja fuera los «Mover dinero». Para que sea
-              exacto, sustituye cada una de esas parejas antiguas por un «Mover dinero»
-              desde Movimientos.
-            </p>
-          </div>
-        </div>
-      )}
 
       <Card>
         <h2 className="text-xl font-semibold text-gray-900 mb-1">
           Clave API de Google AI Studio
         </h2>
         <p className="text-sm text-gray-600 mb-4">
-          El análisis con IA usa Google Gemini para agrupar tus movimientos en
-          categorías a partir de sus anotaciones. Puedes crear una clave gratuita en{' '}
+          «Sugerir categorías» (en Movimientos) usa Google Gemini para proponer una
+          categoría a tus movimientos a partir de sus anotaciones. Puedes crear una clave gratuita en{' '}
           <a
             href="https://aistudio.google.com/apikey"
             target="_blank"
@@ -187,13 +166,13 @@ const AITab = () => {
         </form>
 
         <p className="text-xs text-gray-500 mt-4">
-          Al analizar se envían a Google las anotaciones y los importes de tus
-          movimientos, pero no los nombres de tus cuentas ni las fechas. Con las claves
+          Al pedir sugerencias se envían a Google las anotaciones de tus movimientos sin
+          categoría, pero no los importes, las fechas ni los nombres de tus cuentas. Con las claves
           gratuitas, Google puede usar lo que recibe para mejorar sus productos.
         </p>
         <p className="text-xs text-gray-500 mt-2">
           Las claves gratuitas tienen límites de uso y los modelos de Google a veces están
-          saturados, así que el análisis puede fallar de forma puntual. Normalmente basta
+          saturados, así que las sugerencias pueden fallar de forma puntual. Normalmente basta
           con reintentarlo pasados unos minutos.
         </p>
       </Card>
@@ -203,7 +182,7 @@ const AITab = () => {
         onClose={() => setIsDeleteDialogOpen(false)}
         onConfirm={handleDelete}
         title="Eliminar clave API"
-        message="El análisis con IA dejará de funcionar hasta que guardes otra clave."
+        message="«Sugerir categorías» dejará de funcionar hasta que guardes otra clave."
         confirmText="Eliminar"
       />
     </div>
@@ -312,7 +291,7 @@ export const SettingsPage = () => {
   const tabs = [
     { id: 'profile', name: 'Perfil', icon: User },
     { id: 'security', name: 'Seguridad', icon: Shield },
-    { id: 'ai', name: 'Análisis IA', icon: Sparkles },
+    { id: 'ai', name: 'IA', icon: Sparkles },
     { id: 'appearance', name: 'Apariencia', icon: Palette },
     ...(user?.rol === 'usuario' || user?.rol === 'solicita' ? [{ id: 'role', name: 'Rol', icon: Shield }] : []),
     ...(user?.rol !== 'propietario' ? [{ id: 'danger', name: 'Zona de Peligro', icon: Trash2 }] : []),

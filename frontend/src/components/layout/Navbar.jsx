@@ -10,7 +10,6 @@ import {
   Shield,
   Menu,
   X,
-  Sparkles,
   CalendarDays,
   BarChart3,
   ChevronDown,
@@ -29,7 +28,6 @@ const MAIN_LINKS = [
 const REPORT_LINKS = [
   { name: 'Resumen mensual', href: '/summary', icon: CalendarDays },
   { name: 'Gráficas', href: '/charts', icon: LineChartIcon },
-  { name: 'Análisis IA', href: '/analysis', icon: Sparkles },
 ];
 
 const ROLE_LABELS = {

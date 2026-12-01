@@ -78,9 +78,10 @@ python bot.py
 - `/cuentas` - Listar todas las cuentas
 - `/cuenta [número]` - Ver detalles de una cuenta
 - `/movimientos [cantidad]` - Ver últimos movimientos (default: 10)
+- `/resumen [mes]` - Resumen mensual: ingresos, gastos, categorías y saldos (por defecto el mes anterior; p. ej. `/resumen 11/2026`)
 
 ### Acciones
-- `/nuevo` - Crear nuevo movimiento (paso a paso)
+- `/nuevo` - Crear nuevo movimiento (paso a paso, con categoría opcional)
 - `/mover` - Mover dinero entre tus cuentas (paso a paso, con adjunto opcional). No cuenta como ingreso ni como gasto
 - `/eliminar [ID]` - Eliminar un movimiento (si es un movimiento de dinero, se eliminan la salida y la entrada)
 

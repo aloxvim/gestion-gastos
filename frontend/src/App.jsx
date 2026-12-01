@@ -7,7 +7,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { MovementsPage } from './pages/MovementsPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { AnalysisPage } from './pages/AnalysisPage';
+import { SuggestCategoriesPage } from './pages/SuggestCategoriesPage';
 import { SummaryPage } from './pages/SummaryPage';
 import { ChartsPage } from './pages/ChartsPage';
 import { AdminPage } from './pages/AdminPage';
@@ -45,7 +45,9 @@ function App() {
         <Route path="movements" element={<MovementsPage />} />
         <Route path="summary" element={<SummaryPage />} />
         <Route path="charts" element={<ChartsPage />} />
-        <Route path="analysis" element={<AnalysisPage />} />
+        <Route path="suggest-categories" element={<SuggestCategoriesPage />} />
+        {/* Antigua página de análisis con IA */}
+        <Route path="analysis" element={<Navigate to="/suggest-categories" replace />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route
           path="admin"

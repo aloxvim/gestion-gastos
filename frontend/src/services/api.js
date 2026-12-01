@@ -147,12 +147,13 @@ export const chartsAPI = {
   get: (meses) => api.get('/charts', { params: { meses } }),
 };
 
-// Análisis con IA (Google Gemini)
+// IA (Google Gemini): clave y sugerencias de categorías
 export const analysisAPI = {
   getConfig: () => api.get('/analysis/config'),
   saveKey: (data) => api.put('/analysis/key', data),
   deleteKey: () => api.delete('/analysis/key'),
-  analyze: (data) => api.post('/analysis', data),
+  suggest: (data) => api.post('/analysis/suggest', data),
+  apply: (data) => api.post('/analysis/apply', data),
 };
 
 // Admin

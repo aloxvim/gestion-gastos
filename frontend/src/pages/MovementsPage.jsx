@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { movementsAPI, accountsAPI, categoriesAPI, openAttachment } from '../services/api';
 import { Card } from '../components/common/Card';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
@@ -31,6 +31,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   Tag,
+  Sparkles,
 } from 'lucide-react';
 import { formatMoney, formatDate, formatDateShort, getTransferAccounts } from '../utils/formatters';
 import toast from 'react-hot-toast';
@@ -269,6 +270,12 @@ export const MovementsPage = () => {
             <Download size={20} />
             Exportar JSON
           </Button>
+          <Link to="/suggest-categories">
+            <Button variant="secondary">
+              <Sparkles size={20} />
+              Sugerir categorías
+            </Button>
+          </Link>
           <Button variant="secondary" onClick={() => setIsImportModalOpen(true)}>
             <Upload size={20} />
             Importar

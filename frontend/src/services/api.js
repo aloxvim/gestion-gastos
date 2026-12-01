@@ -135,6 +135,13 @@ export const categoriesAPI = {
   getAll: () => api.get('/categories'),
 };
 
+// Resumen mensual
+export const summaryAPI = {
+  get: (mes) => api.get('/summary', { params: mes ? { mes } : {} }),
+  setEmail: (activo) => api.put('/summary/email', { activo }),
+  sendTest: (mes) => api.post('/summary/email/test', { mes }),
+};
+
 // Análisis con IA (Google Gemini)
 export const analysisAPI = {
   getConfig: () => api.get('/analysis/config'),

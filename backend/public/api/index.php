@@ -28,6 +28,7 @@ use Controllers\AdminController;
 use Controllers\TagController;
 use Controllers\AnalysisController;
 use Controllers\CategoryController;
+use Controllers\SummaryController;
 
 $router = new Router();
 
@@ -216,6 +217,25 @@ $router->delete('/movements/:id/attachment', function ($id) {
 
 // Categorías de movimientos (para elegirlas en formularios y filtros)
 $router->get('/categories', [CategoryController::class, 'getAll'], [AuthMiddleware::class]);
+
+// Resumen mensual
+$router->get('/summary', function () {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new SummaryController();
+    $controller->get($userId);
+}, [AuthMiddleware::class]);
+
+$router->put('/summary/email', function () {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new SummaryController();
+    $controller->setEmail($userId);
+}, [AuthMiddleware::class]);
+
+$router->post('/summary/email/test', function () {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new SummaryController();
+    $controller->sendTest($userId);
+}, [AuthMiddleware::class]);
 
 // Análisis con IA (Google Gemini)
 $router->get('/analysis/config', function () {

@@ -47,7 +47,8 @@ from handlers.query_handlers import (
     balance_command,
     accounts_command,
     account_detail_command,
-    movements_command
+    movements_command,
+    monthly_summary_command
 )
 
 from handlers.movement_handlers import (
@@ -171,6 +172,7 @@ def main():
     application.add_handler(CommandHandler('cuentas', accounts_command))
     application.add_handler(CommandHandler('cuenta', account_detail_command))
     application.add_handler(CommandHandler('movimientos', movements_command))
+    application.add_handler(CommandHandler('resumen', monthly_summary_command))
     
     # ============================================
     # Comandos de modificación

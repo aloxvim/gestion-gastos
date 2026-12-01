@@ -144,3 +144,43 @@ def format_summary(summary: Dict) -> str:
     msg += f"Cuentas: {total_cuentas}\n"
     
     return msg
+
+def _totales(totales: Dict) -> str:
+    """Totales por moneda ({'EUR': 12.5}) como texto"""
+    if not totales:
+        return format_money(0)
+    return ' + '.join(format_money(c, m) for m, c in totales.items())
+
+def _comparacion(actual: Dict, anterior: Dict) -> str:
+    a, b = sum(actual.values()), sum(anterior.values())
+    if b == 0:
+        return ""
+    pct = round((a - b) * 100 / abs(b))
+    return f" ({'+' if pct > 0 else ''}{pct} %)"
+
+def format_monthly_summary(resumen: Dict) -> str:
+    """Formatea el resumen mensual (respuesta de /summary)"""
+    act, ant = resumen['actual'], resumen['anterior']
+    msg = f"🗓 *Resumen de {resumen['mes_nombre']}*\n\n"
+
+    if resumen['num_movimientos'] == 0 and not resumen['cuentas']:
+        return msg + "No hay movimientos ni cuentas en ese mes."
+
+    msg += f"📈 Ingresos: `{_totales(act['ingresos'])}`{_comparacion(act['ingresos'], ant['ingresos'])}\n"
+    msg += f"📉 Gastos: `{_totales(act['gastos'])}`{_comparacion(act['gastos'], ant['gastos'])}\n"
+    msg += f"🐷 Ahorro: `{_totales(act['neto'])}`\n"
+    msg += f"_Comparado con {resumen['mes_anterior_nombre']}_\n"
+
+    if resumen['gastos_por_categoria']:
+        msg += "\n🏷 *Gastos por categoría:*\n"
+        for cat in resumen['gastos_por_categoria']:
+            msg += f"• {cat['nombre']}: {_totales(cat['totales'])} ({cat['porcentaje']} %)\n"
+
+    if resumen['cuentas']:
+        msg += "\n💰 *Saldo a final de mes:*\n"
+        for c in resumen['cuentas']:
+            var = c['variacion']
+            signo = '+' if var > 0 else ''
+            msg += f"• {c['nombre']}: `{format_money(c['saldo_final'], c['moneda'])}` ({signo}{format_money(var, c['moneda'])})\n"
+
+    return msg

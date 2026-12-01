@@ -4,6 +4,10 @@
  * Script de tareas programadas
  * Ejecutar mensualmente: 0 0 1 * * php /var/www/html/scripts/cron.php
  *
+ * Además envía el resumen del mes anterior a quien lo haya activado (ver
+ * Models\ResumenMensual). Cada resumen enviado se registra en el log de
+ * actividad, así que repetir la ejecución no lo vuelve a mandar.
+ *
  * Con --simular solo muestra lo que haría (a quién avisaría o eliminaría),
  * sin enviar correos, eliminar usuarios ni limpiar nada:
  *   docker exec gastos_backend php /var/www/html/scripts/cron.php --simular
@@ -23,6 +27,7 @@ use Models\Usuario;
 use Models\Sesion;
 use Models\Codigo2FA;
 use Models\TokenRecuperacion;
+use Models\ResumenMensual;
 
 const ACCION_RECORDATORIO = 'ha recibido un recordatorio por inactividad';
 const ACCION_ADVERTENCIA = 'ha recibido una advertencia de eliminación por inactividad';
@@ -188,6 +193,70 @@ foreach ($inactiveUsers as $user) {
 
 echo "Usuarios inactivos revisados: " . count($inactiveUsers) . "\n\n";
 
+// ============================================
+// 1b. Resumen mensual por correo (del mes anterior)
+// ============================================
+// Solo a quien lo activó. El envío se registra en el log de actividad, que es
+// lo que se consulta para no mandarlo dos veces si el cron se repite. A quien
+// no tuvo ingresos ni gastos ese mes no se le envía.
+
+$mesResumen = ResumenMensual::mesAnterior();
+$accionResumen = "ha recibido el resumen mensual de {$mesResumen}";
+echo "Enviando resúmenes de {$mesResumen}...\n";
+
+$resumenModel = new ResumenMensual();
+$resumenesEnviados = 0;
+
+try {
+    $destinatarios = $resumenModel->usuariosConCorreo();
+} catch (Exception $e) {
+    // Sin la migración 004 aplicada no existe la columna resumen_mensual
+    echo "  ✗ No se pudo consultar quién quiere el resumen: {$e->getMessage()}\n";
+    $destinatarios = [];
+}
+
+foreach ($destinatarios as $user) {
+    $etiqueta = "{$user['nombre_usuario']} <{$user['correo_electronico']}>";
+
+    $yaEnviado = Database::getInstance()->fetchColumn(
+        "SELECT COUNT(*) FROM movimientos_pagina WHERE id_usuario = :id AND accion = :accion",
+        ['id' => $user['id'], 'accion' => $accionResumen]
+    );
+    if ($yaEnviado) {
+        echo "Resumen ya enviado a {$etiqueta}, se omite\n";
+        continue;
+    }
+
+    try {
+        $resumen = $resumenModel->generar($user['id'], $mesResumen);
+    } catch (Exception $e) {
+        echo "  ✗ Error al preparar el resumen de {$etiqueta}: {$e->getMessage()}\n";
+        continue;
+    }
+
+    if ($resumen['num_movimientos'] === 0) {
+        echo "Sin ingresos ni gastos en {$mesResumen}: no se envía a {$etiqueta}\n";
+        continue;
+    }
+
+    echo "Enviando resumen a: {$etiqueta}\n";
+    if ($simular) {
+        echo "  (simulación) se enviaría\n";
+        continue;
+    }
+
+    [$asunto, $cuerpo] = ResumenMensual::correo($resumen, $user['nombre_usuario']);
+    if (sendEmail($user['correo_electronico'], $asunto, $cuerpo)) {
+        logAction($user['id'], $accionResumen);
+        $resumenesEnviados++;
+        echo "  ✓ Correo enviado\n";
+    } else {
+        echo "  ✗ Error al enviar correo\n";
+    }
+}
+
+echo "Resúmenes enviados: {$resumenesEnviados}\n\n";
+
 if ($simular) {
     echo "[" . date('Y-m-d H:i:s') . "] Simulación terminada (no se ha limpiado nada)\n";
     exit(0);
@@ -236,6 +305,7 @@ echo "Resumen:\n";
 echo "  - Usuarios inactivos revisados: " . count($inactiveUsers) . "\n";
 echo "  - Avisos enviados: {$avisosEnviados}\n";
 echo "  - Usuarios eliminados: {$usuariosEliminados}\n";
+echo "  - Resúmenes mensuales enviados: {$resumenesEnviados}\n";
 echo "  - Sesiones limpiadas: {$deletedSessions}\n";
 echo "  - Códigos 2FA limpiados: {$deleted2FA}\n";
 echo "  - Tokens limpiados: {$deletedTokens}\n";

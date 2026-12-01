@@ -21,6 +21,7 @@ Comandos disponibles:
 /balance - Ver balance de tus cuentas
 /cuentas - Listar tus cuentas
 /movimientos - Ver últimos movimientos
+/resumen - Resumen del mes anterior
 /nuevo - Registrar nuevo movimiento
 /mover - Mover dinero entre tus cuentas
 /ayuda - Ver todos los comandos
@@ -40,6 +41,7 @@ Usa /login para comenzar.
 /balance - Ver balance total
 /cuentas - Listar cuentas
 /movimientos - Últimos movimientos
+/resumen [mes] - Resumen mensual (ej.: /resumen 11/2026)
 
 ✏️ Acciones:
 /nuevo - Crear movimiento

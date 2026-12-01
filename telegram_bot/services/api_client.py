@@ -89,6 +89,12 @@ class APIClient:
         """Obtiene las categorías de movimientos (id, nombre)"""
         return self._request('GET', '/categories')
 
+    # SUMMARY
+    def get_monthly_summary(self, mes: Optional[str] = None) -> Dict[str, Any]:
+        """Resumen de un mes (AAAA-MM); sin mes, el anterior al actual"""
+        params = {'mes': mes} if mes else {}
+        return self._request('GET', '/summary', params=params)
+
     # MOVEMENTS
     def get_movements(self, limit: int = 10, **filters) -> Dict[str, Any]:
         """Obtiene lista de movimientos"""

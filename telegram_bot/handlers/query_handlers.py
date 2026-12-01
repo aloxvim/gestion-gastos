@@ -1,7 +1,9 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 from services.session_manager import session_manager
+import re
 from utils.formatters import (
+    format_monthly_summary,
     format_summary,
     format_accounts_list,
     format_movements_list,
@@ -139,5 +141,36 @@ async def movements_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "/eliminar [ID] - Eliminar movimiento"
         )
         
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}")
+
+@require_login
+async def monthly_summary_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Comando /resumen [mes] - Resumen de un mes (por defecto, el anterior).
+    Acepta 2026-11, 11/2026 u 11-2026."""
+    user_id = update.effective_user.id
+    api = session_manager.get_api_client(user_id)
+
+    mes = None
+    if context.args:
+        texto = context.args[0].strip()
+        m = re.fullmatch(r'(\d{4})-(\d{1,2})', texto)
+        if m:
+            mes = f"{m.group(1)}-{int(m.group(2)):02d}"
+        else:
+            m = re.fullmatch(r'(\d{1,2})[/-](\d{4})', texto)
+            if m:
+                mes = f"{m.group(2)}-{int(m.group(1)):02d}"
+        if not mes:
+            await update.message.reply_text(
+                "Uso: /resumen [mes]\n"
+                "Ejemplos: /resumen (mes anterior), /resumen 11/2026, /resumen 2026-11"
+            )
+            return
+
+    try:
+        response = api.get_monthly_summary(mes)
+        resumen = response['data']['resumen']
+        await update.message.reply_text(format_monthly_summary(resumen), parse_mode='Markdown')
     except Exception as e:
         await update.message.reply_text(f"❌ Error: {str(e)}")

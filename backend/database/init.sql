@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
     contrasena VARCHAR(255) NOT NULL, -- Almacenará hash bcrypt
     foto_perfil VARCHAR(255) DEFAULT NULL,
     autenticacion_2fa BOOLEAN DEFAULT FALSE,
+    -- Recibir el resumen del mes anterior por correo el día 1 (migración 004)
+    resumen_mensual BOOLEAN NOT NULL DEFAULT FALSE,
     rol ENUM('propietario', 'administrador', 'usuario', 'solicita') DEFAULT 'usuario',
     ultimo_logueo TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

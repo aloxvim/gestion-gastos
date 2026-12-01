@@ -142,6 +142,11 @@ export const summaryAPI = {
   sendTest: (mes) => api.post('/summary/email/test', { mes }),
 };
 
+// Gráficas de evolución
+export const chartsAPI = {
+  get: (meses) => api.get('/charts', { params: { meses } }),
+};
+
 // Análisis con IA (Google Gemini)
 export const analysisAPI = {
   getConfig: () => api.get('/analysis/config'),

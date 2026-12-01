@@ -14,6 +14,7 @@ import {
   CalendarDays,
   BarChart3,
   ChevronDown,
+  LineChart as LineChartIcon,
 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 
@@ -27,6 +28,7 @@ const MAIN_LINKS = [
 // Agrupadas en el desplegable "Informes"
 const REPORT_LINKS = [
   { name: 'Resumen mensual', href: '/summary', icon: CalendarDays },
+  { name: 'Gráficas', href: '/charts', icon: LineChartIcon },
   { name: 'Análisis IA', href: '/analysis', icon: Sparkles },
 ];
 

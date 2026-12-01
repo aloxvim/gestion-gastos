@@ -9,6 +9,7 @@ import { MovementsPage } from './pages/MovementsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AnalysisPage } from './pages/AnalysisPage';
 import { SummaryPage } from './pages/SummaryPage';
+import { ChartsPage } from './pages/ChartsPage';
 import { AdminPage } from './pages/AdminPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -43,6 +44,7 @@ function App() {
         <Route path="accounts" element={<AccountsPage />} />
         <Route path="movements" element={<MovementsPage />} />
         <Route path="summary" element={<SummaryPage />} />
+        <Route path="charts" element={<ChartsPage />} />
         <Route path="analysis" element={<AnalysisPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route

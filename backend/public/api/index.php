@@ -29,6 +29,7 @@ use Controllers\TagController;
 use Controllers\AnalysisController;
 use Controllers\CategoryController;
 use Controllers\SummaryController;
+use Controllers\ChartsController;
 
 $router = new Router();
 
@@ -235,6 +236,13 @@ $router->post('/summary/email/test', function () {
     $userId = $GLOBALS['current_user']['id'];
     $controller = new SummaryController();
     $controller->sendTest($userId);
+}, [AuthMiddleware::class]);
+
+// Gráficas de evolución
+$router->get('/charts', function () {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new ChartsController();
+    $controller->get($userId);
 }, [AuthMiddleware::class]);
 
 // Análisis con IA (Google Gemini)

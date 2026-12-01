@@ -10,6 +10,18 @@
    * solas al modo oscuro sin necesidad de variantes dark:.
    */
   :root {
+    /* Gráficas (validadas con el validador de paletas: orden fijo, apto para daltonismo) */
+    --chart-1: #257de0;
+    --chart-2: #f47230;
+    --chart-3: #00b894;
+    --chart-4: #f2a600;
+    --chart-5: #ee7fac;
+    --chart-6: #6a4ce2;
+    --chart-7: #008a17;
+    --chart-neg: #ec4647;
+    --chart-grid: #e7e7e7;
+    --chart-axis: #c2c2c2;
+
     color-scheme: light;
 
     --surface: 255 255 255;
@@ -70,6 +82,17 @@
   }
 
   .dark {
+    --chart-1: #338ced;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+    --chart-4: #d28e05;
+    --chart-5: #e24d8b;
+    --chart-6: #9887ef;
+    --chart-7: #0aac23;
+    --chart-neg: #eb6263;
+    --chart-grid: #2a3242;
+    --chart-axis: #4a5466;
+
     color-scheme: dark;
 
     --surface: 22 28 41;

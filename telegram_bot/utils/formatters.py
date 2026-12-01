@@ -171,10 +171,12 @@ def format_monthly_summary(resumen: Dict) -> str:
     msg += f"🐷 Ahorro: `{_totales(act['neto'])}`\n"
     msg += f"_Comparado con {resumen['mes_anterior_nombre']}_\n"
 
-    if resumen['gastos_por_categoria']:
-        msg += "\n🏷 *Gastos por categoría:*\n"
-        for cat in resumen['gastos_por_categoria']:
-            msg += f"• {cat['nombre']}: {_totales(cat['totales'])} ({cat['porcentaje']} %)\n"
+    for clave, titulo in (('ingresos_por_categoria', '📈 *Ingresos por categoría:*'),
+                          ('gastos_por_categoria', '📉 *Gastos por categoría:*')):
+        if resumen.get(clave):
+            msg += f"\n{titulo}\n"
+            for cat in resumen[clave]:
+                msg += f"• {cat['nombre']}: {_totales(cat['totales'])} ({cat['porcentaje']} %)\n"
 
     if resumen['cuentas']:
         msg += "\n💰 *Saldo a final de mes:*\n"

@@ -7,7 +7,8 @@ use Exception;
 
 /**
  * Resumen de un mes para un usuario: ingresos, gastos y ahorro (comparados con
- * el mes anterior), gastos por categoría y saldo de cada cuenta al acabar el mes.
+ * el mes anterior), ingresos y gastos por categoría y saldo de cada cuenta al
+ * acabar el mes.
  *
  * Los importes se suman en céntimos y por moneda, para que sean exactos y no
  * se mezclen monedas distintas. Los "mover dinero" no cuentan como ingreso ni
@@ -81,7 +82,8 @@ class ResumenMensual
             'num_movimientos' => $actual['num_movimientos'],
             'actual' => $this->formatearTotales($actual),
             'anterior' => $this->formatearTotales($previo),
-            'gastos_por_categoria' => $this->gastosPorCategoria($idUsuario, $inicio, $fin),
+            'ingresos_por_categoria' => $this->porCategoria($idUsuario, 'ingreso', $inicio, $fin),
+            'gastos_por_categoria' => $this->porCategoria($idUsuario, 'retirada', $inicio, $fin),
             'cuentas' => $this->cuentas($idUsuario, $fin),
         ];
     }
@@ -138,10 +140,10 @@ class ResumenMensual
     }
 
     /**
-     * Gastos del periodo agrupados por categoría (los sin categoría juntos),
-     * de mayor a menor
+     * Ingresos o gastos ($tipo: 'ingreso' / 'retirada') del periodo agrupados
+     * por categoría (los sin categoría juntos), de mayor a menor
      */
-    private function gastosPorCategoria($idUsuario, $inicio, $fin)
+    private function porCategoria($idUsuario, $tipo, $inicio, $fin)
     {
         $filas = $this->db->fetchAll(
             "SELECT m.id_categoria, cat.nombre, COALESCE(c.moneda, 'EUR') AS moneda,
@@ -150,11 +152,11 @@ class ResumenMensual
              INNER JOIN cuentas c ON c.id = m.id_cuenta
              LEFT JOIN categorias cat ON cat.id = m.id_categoria
              WHERE c.id_usuario = :u
-               AND m.tipo = 'retirada'
+               AND m.tipo = :tipo
                AND m.id_transferencia IS NULL
                AND m.fecha_movimiento >= :inicio AND m.fecha_movimiento < :fin
              GROUP BY m.id_categoria, cat.nombre, moneda",
-            ['u' => $idUsuario, 'inicio' => $inicio, 'fin' => $fin]
+            ['u' => $idUsuario, 'tipo' => $tipo, 'inicio' => $inicio, 'fin' => $fin]
         );
 
         $grupos = [];
@@ -281,9 +283,12 @@ class ResumenMensual
         $html .= "<tr style='border-top:1px solid #e5e7eb'><td style='padding:6px 0'>Ahorro</td><td style='text-align:right'><strong>{$dinero($act['neto'])}</strong></td></tr>";
         $html .= "</table>";
 
-        if (!empty($resumen['gastos_por_categoria'])) {
-            $html .= "<h3>Gastos por categoría</h3><table style='width:100%;border-collapse:collapse'>";
-            foreach ($resumen['gastos_por_categoria'] as $cat) {
+        foreach (['ingresos_por_categoria' => 'Ingresos por categoría', 'gastos_por_categoria' => 'Gastos por categoría'] as $clave => $titulo) {
+            if (empty($resumen[$clave])) {
+                continue;
+            }
+            $html .= "<h3>{$titulo}</h3><table style='width:100%;border-collapse:collapse'>";
+            foreach ($resumen[$clave] as $cat) {
                 $html .= "<tr><td style='padding:4px 0'>{$e($cat['nombre'])}</td>"
                     . "<td style='text-align:right'>{$dinero($cat['totales'])}</td>"
                     . "<td style='text-align:right;color:#6b7280;width:60px'>{$cat['porcentaje']}%</td></tr>";

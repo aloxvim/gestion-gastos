@@ -71,6 +71,45 @@ const StatCard = ({ title, icon: Icon, iconClass, valueClass, totales, children 
   </Card>
 );
 
+// Lista de categorías con barras (la mayor ocupa toda la barra)
+const CategoryBreakdown = ({ titulo, categorias, vacio, barClass }) => {
+  const max = categorias[0] ? sum(categorias[0].totales) : 0;
+
+  return (
+    <Card>
+      <h3 className="text-lg font-semibold text-gray-900 mb-4">{titulo}</h3>
+      {categorias.length === 0 ? (
+        <p className="text-sm text-gray-500">{vacio}</p>
+      ) : (
+        <ul className="space-y-3">
+          {categorias.map((cat) => (
+            <li key={cat.id ?? 'sin'}>
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className={`truncate ${cat.id === null ? 'text-gray-500 italic' : 'text-gray-900 font-medium'}`}>
+                  {cat.nombre}
+                  <span className="ml-2 text-xs text-gray-500 not-italic font-normal">
+                    {cat.num_movimientos} mov.
+                  </span>
+                </span>
+                <span className="flex-shrink-0 text-gray-900">
+                  {formatTotales(cat.totales)}
+                  <span className="ml-2 text-xs text-gray-500">{cat.porcentaje} %</span>
+                </span>
+              </div>
+              <div className="mt-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${cat.id === null ? 'bg-gray-400' : barClass}`}
+                  style={{ width: `${max > 0 ? (sum(cat.totales) / max) * 100 : 0}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+};
+
 export const SummaryPage = () => {
   const [mes, setMes] = useState(() => shiftMonth(currentMonth(), -1));
   const [resumen, setResumen] = useState(null);
@@ -120,9 +159,6 @@ export const SummaryPage = () => {
   };
 
   const isCurrentOrFuture = mes >= currentMonth();
-  const maxCategoria = resumen?.gastos_por_categoria?.[0]
-    ? sum(resumen.gastos_por_categoria[0].totales)
-    : 0;
 
   return (
     <div className="space-y-6 fade-in">
@@ -221,41 +257,21 @@ export const SummaryPage = () => {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Gastos por categoría */}
-                <Card>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Gastos por categoría</h3>
-                  {resumen.gastos_por_categoria.length === 0 ? (
-                    <p className="text-sm text-gray-500">No hubo gastos este mes</p>
-                  ) : (
-                    <ul className="space-y-3">
-                      {resumen.gastos_por_categoria.map((cat) => (
-                        <li key={cat.id ?? 'sin'}>
-                          <div className="flex items-center justify-between gap-3 text-sm">
-                            <span className={`truncate ${cat.id === null ? 'text-gray-500 italic' : 'text-gray-900 font-medium'}`}>
-                              {cat.nombre}
-                              <span className="ml-2 text-xs text-gray-500 not-italic font-normal">
-                                {cat.num_movimientos} mov.
-                              </span>
-                            </span>
-                            <span className="flex-shrink-0 text-gray-900">
-                              {formatTotales(cat.totales)}
-                              <span className="ml-2 text-xs text-gray-500">{cat.porcentaje} %</span>
-                            </span>
-                          </div>
-                          <div className="mt-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${cat.id === null ? 'bg-gray-400' : 'bg-red-500'}`}
-                              style={{ width: `${maxCategoria > 0 ? (sum(cat.totales) / maxCategoria) * 100 : 0}%` }}
-                            />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Card>
+                <CategoryBreakdown
+                  titulo="Ingresos por categoría"
+                  categorias={resumen.ingresos_por_categoria}
+                  vacio="No hubo ingresos este mes"
+                  barClass="bg-green-500"
+                />
+                <CategoryBreakdown
+                  titulo="Gastos por categoría"
+                  categorias={resumen.gastos_por_categoria}
+                  vacio="No hubo gastos este mes"
+                  barClass="bg-red-500"
+                />
 
                 {/* Cuentas */}
-                <Card>
+                <Card className="lg:col-span-2">
                   <h3 className="text-lg font-semibold text-gray-900 mb-1">Saldo de las cuentas</h3>
                   <p className="text-xs text-gray-500 mb-4">
                     Al acabar el mes, y cuánto cambió durante el mes (incluye «Mover dinero»)

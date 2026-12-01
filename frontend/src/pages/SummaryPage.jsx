@@ -174,7 +174,7 @@ export const SummaryPage = () => {
           </Button>
           <input
             type="month"
-            className="input w-44"
+            className="input w-56"
             value={mes}
             max={currentMonth()}
             onChange={(e) => e.target.value && setMes(e.target.value)}

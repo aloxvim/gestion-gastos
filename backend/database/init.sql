@@ -1,6 +1,10 @@
 -- Base de datos: Gestión de Gastos
 -- Versión corregida con todas las mejoras de seguridad
 
+-- El cliente mysql que ejecuta este fichero usa latin1 por defecto: sin esto
+-- los textos con tilde (p. ej. las categorías) se guardarían mal codificados
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS gastos_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE gastos_db;
 
@@ -23,6 +27,34 @@ INSERT INTO etiquetas (nombre) VALUES
     ('Caja 6000'),
     ('ING'),
     ('Otro');
+
+-- Tabla de Categorías de movimientos (las gestiona el propietario)
+-- tipo: para qué movimientos se puede elegir. Ver database/migrations/003_categorias.sql
+CREATE TABLE IF NOT EXISTS categorias (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nombre VARCHAR(50) NOT NULL UNIQUE,
+    tipo ENUM('ingreso', 'retirada', 'ambos') NOT NULL DEFAULT 'ambos',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO categorias (nombre, tipo) VALUES
+    ('Alimentación', 'retirada'),
+    ('Restaurantes', 'retirada'),
+    ('Transporte', 'retirada'),
+    ('Hogar', 'retirada'),
+    ('Suministros', 'retirada'),
+    ('Salud', 'retirada'),
+    ('Ocio', 'retirada'),
+    ('Ropa', 'retirada'),
+    ('Suscripciones', 'retirada'),
+    ('Tecnología', 'retirada'),
+    ('Educación', 'retirada'),
+    ('Nómina', 'ingreso'),
+    ('Ventas', 'ingreso'),
+    ('Devoluciones', 'ingreso'),
+    ('Intereses', 'ingreso'),
+    ('Regalos', 'ambos'),
+    ('Otros', 'ambos');
 
 -- Tabla de Usuarios
 CREATE TABLE IF NOT EXISTS usuarios (
@@ -96,6 +128,8 @@ CREATE TABLE IF NOT EXISTS movimientos (
     id_cuenta INT NOT NULL,
     cantidad DECIMAL(15, 2) NOT NULL,
     notas VARCHAR(1000) DEFAULT NULL,
+    -- Una categoría por ingreso/gasto (opcional). Los "mover dinero" no llevan.
+    id_categoria INT DEFAULT NULL,
     adjunto VARCHAR(255) DEFAULT NULL, -- Ruta del archivo adjunto
     -- "Mover dinero": la retirada en origen y el ingreso en destino comparten este valor.
     -- NULL en ingresos y gastos normales. Ver database/migrations/001_mover_dinero.sql
@@ -104,7 +138,10 @@ CREATE TABLE IF NOT EXISTS movimientos (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (id_cuenta) REFERENCES cuentas(id) ON DELETE CASCADE,
+    -- RESTRICT: no se puede borrar una categoría en uso (se fusiona antes con otra)
+    CONSTRAINT fk_movimientos_categoria FOREIGN KEY (id_categoria) REFERENCES categorias(id) ON DELETE RESTRICT,
     INDEX idx_cuenta (id_cuenta),
+    INDEX idx_categoria (id_categoria),
     INDEX idx_tipo (tipo),
     INDEX idx_fecha (fecha_movimiento),
     INDEX idx_cantidad (cantidad),

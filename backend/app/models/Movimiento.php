@@ -24,6 +24,10 @@ class Movimiento
     private const CONTRAPARTE_JOIN = "LEFT JOIN movimientos t ON t.id_transferencia = m.id_transferencia AND t.id <> m.id
                 LEFT JOIN cuentas ct ON ct.id = t.id_cuenta";
 
+    // Categoría del movimiento (NULL si no tiene; los "mover dinero" nunca tienen)
+    private const CATEGORIA_COLUMNS = "cat.nombre AS categoria_nombre";
+    private const CATEGORIA_JOIN = "LEFT JOIN categorias cat ON cat.id = m.id_categoria";
+
     private $db;
 
     public function __construct()
@@ -93,10 +97,11 @@ class Movimiento
      */
     public function findById($id)
     {
-        $sql = "SELECT m.*, c.nombre as cuenta_nombre, c.id_usuario, " . self::CONTRAPARTE_COLUMNS . "
+        $sql = "SELECT m.*, c.nombre as cuenta_nombre, c.id_usuario, " . self::CONTRAPARTE_COLUMNS . ", " . self::CATEGORIA_COLUMNS . "
                 FROM movimientos m
                 INNER JOIN cuentas c ON m.id_cuenta = c.id
                 " . self::CONTRAPARTE_JOIN . "
+                " . self::CATEGORIA_JOIN . "
                 WHERE m.id = :id";
         return $this->db->fetchOne($sql, ['id' => $id]);
     }
@@ -106,10 +111,11 @@ class Movimiento
      */
     public function findByUser($idUsuario, $filters = [])
     {
-        $sql = "SELECT m.*, c.nombre as cuenta_nombre, c.color as cuenta_color, " . self::CONTRAPARTE_COLUMNS . "
+        $sql = "SELECT m.*, c.nombre as cuenta_nombre, c.color as cuenta_color, " . self::CONTRAPARTE_COLUMNS . ", " . self::CATEGORIA_COLUMNS . "
             FROM movimientos m
             INNER JOIN cuentas c ON m.id_cuenta = c.id
             " . self::CONTRAPARTE_JOIN . "
+            " . self::CATEGORIA_JOIN . "
             WHERE c.id_usuario = :id_usuario";
 
         $params = ['id_usuario' => $idUsuario];
@@ -196,6 +202,17 @@ class Movimiento
         // La exportación no lo activa: necesita los dos movimientos del par.
         if (!empty($filters['agrupar_transferencias']) && !isset($filters['id_cuenta'])) {
             $sql .= " AND NOT (m.id_transferencia IS NOT NULL AND m.tipo = 'ingreso')";
+        }
+
+        // Categoría: un id, o 'sin' para los ingresos/gastos que aún no tienen
+        // (los "mover dinero" no llevan categoría, así que no cuentan como "sin")
+        if (isset($filters['id_categoria']) && $filters['id_categoria'] !== '') {
+            if ($filters['id_categoria'] === 'sin') {
+                $sql .= " AND m.id_categoria IS NULL AND m.id_transferencia IS NULL";
+            } else {
+                $sql .= " AND m.id_categoria = :id_categoria";
+                $params['id_categoria'] = (int) $filters['id_categoria'];
+            }
         }
 
         if (isset($filters['fecha_desde'])) {
@@ -631,22 +648,52 @@ class Movimiento
     }
 
     /**
+     * Busca por nombre la categoría de un movimiento importado y devuelve su id.
+     * Si no existe o no sirve para ese tipo, el movimiento se importa sin
+     * categoría y se añade una advertencia (las categorías solo las crea el
+     * propietario, así que no se crean al importar).
+     */
+    private function categoriaImportada($nombre, $tipo, &$cache, &$errors, $donde)
+    {
+        $nombre = trim((string) $nombre);
+        $clave = mb_strtolower($nombre);
+
+        if (!array_key_exists($clave, $cache)) {
+            $cache[$clave] = (new Categoria())->findByName($nombre) ?: false;
+        }
+        $categoria = $cache[$clave];
+
+        if (!$categoria) {
+            $errors[] = "{$donde} - Advertencia: la categoría '{$nombre}' no existe (importado sin categoría)";
+            return null;
+        }
+        if (!Categoria::admiteTipo($categoria, $tipo)) {
+            $errors[] = "{$donde} - Advertencia: la categoría '{$categoria['nombre']}' no admite este tipo de movimiento (importado sin categoría)";
+            return null;
+        }
+
+        return (int) $categoria['id'];
+    }
+
+    /**
      * Exporta movimientos a CSV
      */
     public function exportToCSV($idUsuario, $filters = [])
     {
         $movimientos = $this->findByUser($idUsuario, $filters);
 
-        $csv = "Fecha,Tipo,Cuenta,Cantidad,Notas\n";
+        // Categoria va al final para que los CSV antiguos (5 columnas) se sigan importando
+        $csv = "Fecha,Tipo,Cuenta,Cantidad,Notas,Categoria\n";
 
         foreach ($movimientos as $mov) {
             $csv .= sprintf(
-                "\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"\n",
+                "\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"\n",
                 $mov['fecha_movimiento'],
                 $mov['tipo'],
                 $mov['cuenta_nombre'],
                 $mov['cantidad'],
-                str_replace('"', '""', $mov['notas'] ?? '')
+                str_replace('"', '""', $mov['notas'] ?? ''),
+                str_replace('"', '""', $mov['categoria_nombre'] ?? '')
             );
         }
 
@@ -707,6 +754,11 @@ class Movimiento
             // "Mover dinero": los dos movimientos del par comparten este valor
             if (!empty($mov['id_transferencia'])) {
                 $movimientoData['id_transferencia'] = $mov['id_transferencia'];
+            }
+
+            // La categoría va por nombre: los ids cambian de una instalación a otra
+            if (!empty($mov['categoria_nombre'])) {
+                $movimientoData['categoria'] = $mov['categoria_nombre'];
             }
 
             // Procesar adjunto si existe
@@ -774,6 +826,7 @@ class Movimiento
         $cuentasExistentes = [];
         $balancesOriginales = []; // nombre_cuenta => balance_original
         $mapaTransferencias = []; // id_transferencia del backup => id_transferencia nuevo
+        $categoriasCache = []; // nombre de categoría => fila (o false si no existe)
         $imported = 0;
         $errors = [];
 
@@ -868,6 +921,10 @@ class Movimiento
                 if (!empty($mov['id_transferencia'])) {
                     $mapaTransferencias[$mov['id_transferencia']] ??= bin2hex(random_bytes(16));
                     $dataToInsert['id_transferencia'] = $mapaTransferencias[$mov['id_transferencia']];
+                } elseif (!empty($mov['categoria'])) {
+                    $dataToInsert['id_categoria'] = $this->categoriaImportada(
+                        $mov['categoria'], $mov['tipo'], $categoriasCache, $errors, "Movimiento #" . ($index + 1)
+                    );
                 }
 
                 // Procesar adjunto si existe en Base64
@@ -1001,6 +1058,7 @@ class Movimiento
         $imported = 0;
         $errors = [];
         $cuentaModel = new Cuenta();
+        $categoriasCache = [];
 
         foreach ($lines as $index => $line) {
             $line = trim($line);
@@ -1009,13 +1067,14 @@ class Movimiento
 
             try {
                 // Parsear CSV manualmente para manejar comillas
-                $data = str_getcsv($line);
+                $data = str_getcsv($line, ",", "\"", "\\");
 
                 if (count($data) < 4) {
                     throw new Exception("Formato inválido");
                 }
 
-                list($fecha, $tipo, $cuentaNombre, $cantidad, $notas) = array_pad($data, 5, '');
+                // La 6ª columna (Categoria) es opcional: los CSV antiguos no la tienen
+                list($fecha, $tipo, $cuentaNombre, $cantidad, $notas, $categoriaNombre) = array_pad($data, 6, '');
 
                 // Validar tipo
                 if (!in_array($tipo, ['ingreso', 'retirada'])) {
@@ -1046,7 +1105,10 @@ class Movimiento
                     'id_cuenta' => $cuenta['id'],
                     'cantidad' => $cantidad,
                     'notas' => $notas ?: null,
-                    'fecha_movimiento' => $fecha
+                    'fecha_movimiento' => $fecha,
+                    'id_categoria' => trim($categoriaNombre) !== ''
+                        ? $this->categoriaImportada($categoriaNombre, $tipo, $categoriasCache, $errors, "Línea " . ($index + 2))
+                        : null,
                 ]);
 
                 $imported++;
@@ -1067,10 +1129,11 @@ class Movimiento
      */
     public function findForAnalysis($idUsuario, $filters = [])
     {
-        $sql = "SELECT m.id, m.tipo, m.cantidad, m.notas, m.fecha_movimiento,
-                       c.nombre AS cuenta_nombre, c.moneda
+        $sql = "SELECT m.id, m.tipo, m.cantidad, m.notas, m.fecha_movimiento, m.id_categoria,
+                       c.nombre AS cuenta_nombre, c.moneda, " . self::CATEGORIA_COLUMNS . "
                 FROM movimientos m
                 INNER JOIN cuentas c ON m.id_cuenta = c.id
+                " . self::CATEGORIA_JOIN . "
                 WHERE c.id_usuario = :id_usuario
                 AND m.id_transferencia IS NULL";
 

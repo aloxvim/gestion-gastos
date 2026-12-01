@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { adminAPI, tagsAPI } from '../services/api';
+import { adminAPI, tagsAPI, categoriesAPI } from '../services/api';
 import { Card } from '../components/common/Card';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { Button } from '../components/common/Button';
@@ -19,6 +19,8 @@ import {
   Plus,
   Search,
   BarChart3,
+  Shapes,
+  Merge,
 } from 'lucide-react';
 import { formatDate } from '../utils/formatters';
 import toast from 'react-hot-toast';
@@ -31,6 +33,7 @@ export const AdminPage = () => {
   const tabs = [
     { id: 'users', name: 'Usuarios', icon: Users },
     { id: 'tags', name: 'Etiquetas', icon: Tag, ownerOnly: true },
+    { id: 'categories', name: 'Categorías', icon: Shapes, ownerOnly: true },
     { id: 'activity', name: 'Historial', icon: Activity, ownerOnly: true },
     { id: 'stats', name: 'Estadísticas', icon: BarChart3, ownerOnly: true },
   ];
@@ -71,6 +74,7 @@ export const AdminPage = () => {
       {/* Tab Content */}
       {activeTab === 'users' && <UsersTab isOwner={isOwner} currentUser={user} />}
       {activeTab === 'tags' && isOwner && <TagsTab />}
+      {activeTab === 'categories' && isOwner && <CategoriesTab />}
       {activeTab === 'activity' && isOwner && <ActivityTab />}
       {activeTab === 'stats' && isOwner && <StatsTab />}
     </div>
@@ -608,6 +612,292 @@ const TagModal = ({ isOpen, onClose, onSuccess, tag = null }) => {
           </Button>
           <Button type="submit" loading={loading} className="flex-1">
             {tag ? 'Actualizar' : 'Crear'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
+// ============================================
+// Categories Tab
+// ============================================
+const CATEGORY_TYPES = [
+  { value: 'retirada', label: 'Gastos' },
+  { value: 'ingreso', label: 'Ingresos' },
+  { value: 'ambos', label: 'Ingresos y gastos' },
+];
+
+const categoryTypeLabel = (tipo) =>
+  CATEGORY_TYPES.find((t) => t.value === tipo)?.label || tipo;
+
+const CategoriesTab = () => {
+  const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState([]);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isMergeOpen, setIsMergeOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [selected, setSelected] = useState(null);
+
+  useEffect(() => {
+    loadCategories();
+  }, []);
+
+  const loadCategories = async () => {
+    try {
+      const response = await categoriesAPI.getAll();
+      setCategories(response.data.data.categorias);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Error al cargar categorías');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const closeAll = () => {
+    setIsFormOpen(false);
+    setIsMergeOpen(false);
+    setIsDeleteDialogOpen(false);
+    setSelected(null);
+  };
+
+  const handleDelete = async () => {
+    try {
+      await adminAPI.deleteCategory(selected.id);
+      toast.success('Categoría eliminada');
+      closeAll();
+      await loadCategories();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Error al eliminar');
+    }
+  };
+
+  if (loading) {
+    return <LoadingSpinner size="lg" />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+        <p className="text-gray-600">
+          Categorías para clasificar los ingresos y gastos de todos los usuarios.
+          Las que están en uso no se pueden eliminar, pero sí fusionar con otra.
+        </p>
+        <Button
+          onClick={() => {
+            setSelected(null);
+            setIsFormOpen(true);
+          }}
+        >
+          <Plus size={20} />
+          Nueva Categoría
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {categories.map((cat) => {
+          const enUso = Number(cat.movimientos_usando) > 0;
+          return (
+            <Card key={cat.id} hover>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <Shapes className="w-5 h-5 text-purple-600" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900 truncate">{cat.nombre}</p>
+                    <p className="text-sm text-gray-600">
+                      {categoryTypeLabel(cat.tipo)} · {cat.movimientos_usando} mov.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-1 flex-shrink-0">
+                  <button
+                    onClick={() => {
+                      setSelected(cat);
+                      setIsFormOpen(true);
+                    }}
+                    className="p-2 text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
+                    title="Editar"
+                  >
+                    <Edit size={18} />
+                  </button>
+                  {categories.length > 1 && (
+                    <button
+                      onClick={() => {
+                        setSelected(cat);
+                        setIsMergeOpen(true);
+                      }}
+                      className="p-2 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
+                      title="Fusionar con otra"
+                    >
+                      <Merge size={18} />
+                    </button>
+                  )}
+                  {!enUso && (
+                    <button
+                      onClick={() => {
+                        setSelected(cat);
+                        setIsDeleteDialogOpen(true);
+                      }}
+                      className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      title="Eliminar"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      <CategoryModal
+        isOpen={isFormOpen}
+        onClose={closeAll}
+        onSuccess={() => {
+          closeAll();
+          loadCategories();
+        }}
+        category={selected}
+      />
+
+      <MergeCategoryModal
+        isOpen={isMergeOpen}
+        onClose={closeAll}
+        onSuccess={() => {
+          closeAll();
+          loadCategories();
+        }}
+        category={selected}
+        categories={categories}
+      />
+
+      <ConfirmDialog
+        isOpen={isDeleteDialogOpen}
+        onClose={closeAll}
+        onConfirm={handleDelete}
+        title="Eliminar categoría"
+        message={`¿Eliminar la categoría "${selected?.nombre}"?`}
+        confirmText="Eliminar"
+        variant="danger"
+      />
+    </div>
+  );
+};
+
+const CategoryModal = ({ isOpen, onClose, onSuccess, category = null }) => {
+  const [loading, setLoading] = useState(false);
+  const [nombre, setNombre] = useState('');
+  const [tipo, setTipo] = useState('retirada');
+
+  useEffect(() => {
+    if (isOpen) {
+      setNombre(category?.nombre || '');
+      setTipo(category?.tipo || 'retirada');
+    }
+  }, [category, isOpen]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      if (category) {
+        await adminAPI.updateCategory(category.id, { nombre, tipo });
+        toast.success('Categoría actualizada');
+      } else {
+        await adminAPI.createCategory({ nombre, tipo });
+        toast.success('Categoría creada');
+      }
+      onSuccess();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Error al guardar');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title={category ? 'Editar Categoría' : 'Nueva Categoría'}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          label="Nombre"
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          maxLength="50"
+          required
+        />
+        <Select
+          label="Se usa en"
+          value={tipo}
+          onChange={(e) => setTipo(e.target.value)}
+          options={CATEGORY_TYPES}
+        />
+        <div className="flex gap-3">
+          <Button type="button" variant="secondary" onClick={onClose} className="flex-1">
+            Cancelar
+          </Button>
+          <Button type="submit" loading={loading} className="flex-1">
+            {category ? 'Actualizar' : 'Crear'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
+const MergeCategoryModal = ({ isOpen, onClose, onSuccess, category, categories }) => {
+  const [loading, setLoading] = useState(false);
+  const [destino, setDestino] = useState('');
+
+  const options = categories
+    .filter((cat) => category && cat.id !== category.id)
+    .map((cat) => ({ value: cat.id, label: `${cat.nombre} (${categoryTypeLabel(cat.tipo)})` }));
+
+  useEffect(() => {
+    if (isOpen) {
+      setDestino(options[0]?.value || '');
+    }
+  }, [isOpen, category]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const response = await adminAPI.mergeCategory(category.id, { id_destino: destino });
+      toast.success(`Fusionadas: ${response.data.data.movidos} movimiento(s) cambiados de categoría`);
+      onSuccess();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Error al fusionar');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Fusionar Categoría">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <p className="text-sm text-gray-600">
+          Los {category?.movimientos_usando ?? 0} movimiento(s) de <strong>{category?.nombre}</strong> pasarán
+          a la categoría elegida y <strong>{category?.nombre}</strong> se eliminará. Afecta a todos los usuarios
+          y no se puede deshacer.
+        </p>
+        <Select
+          label="Fusionar con"
+          value={destino}
+          onChange={(e) => setDestino(e.target.value)}
+          options={options}
+          required
+        />
+        <div className="flex gap-3">
+          <Button type="button" variant="secondary" onClick={onClose} className="flex-1">
+            Cancelar
+          </Button>
+          <Button type="submit" loading={loading} disabled={!destino} className="flex-1">
+            Fusionar
           </Button>
         </div>
       </form>

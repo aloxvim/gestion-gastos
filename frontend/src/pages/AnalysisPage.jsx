@@ -78,6 +78,10 @@ const CategoryRow = ({ categoria, total, color }) => {
             <p className="font-medium text-gray-900 truncate">{categoria.nombre}</p>
             <p className="text-xs text-gray-500">
               {categoria.num_movimientos} {categoria.num_movimientos === 1 ? 'movimiento' : 'movimientos'}
+              {categoria.num_deducidos > 0 && categoria.num_deducidos < categoria.num_movimientos &&
+                ` (${categoria.num_deducidos} según la IA)`}
+              {categoria.num_deducidos > 0 && categoria.num_deducidos === categoria.num_movimientos &&
+                ' · según la IA'}
             </p>
           </div>
           <div className="flex items-center gap-3 flex-shrink-0">
@@ -98,7 +102,12 @@ const CategoryRow = ({ categoria, total, color }) => {
           {categoria.movimientos.map((mov) => (
             <li key={mov.id} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
               <div className="min-w-0">
-                <p className="text-gray-900 truncate">{mov.notas || 'Sin anotación'}</p>
+                <p className="text-gray-900 truncate">
+                  {mov.notas || 'Sin anotación'}
+                  {!mov.categoria_asignada && (
+                    <span className="ml-2 text-xs text-purple-600" title="Categoría deducida por la IA">IA</span>
+                  )}
+                </p>
                 <p className="text-xs text-gray-500">
                   {formatDateShort(mov.fecha_movimiento)} · {mov.cuenta_nombre}
                 </p>
@@ -328,8 +337,9 @@ export const AnalysisPage = () => {
               </div>
 
               <p className="text-xs text-gray-500">
-                Las categorías las deduce la IA a partir de tus anotaciones y pueden contener
-                errores; los importes los calcula la aplicación. No se incluyen los «Mover
+                Los movimientos con categoría se agrupan en la que les pusiste. Para los que
+                no la tienen, la IA la deduce a partir de sus anotaciones y puede equivocarse
+                (aparecen marcados como «IA»); los importes los calcula la aplicación. No se incluyen los «Mover
                 dinero» entre tus cuentas ni el saldo con el que creaste cada cuenta.
               </p>
             </>

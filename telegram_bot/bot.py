@@ -24,6 +24,7 @@ from config import (
     NEW_MOVEMENT_AMOUNT,
     NEW_MOVEMENT_NOTES,
     NEW_MOVEMENT_FILE,
+    NEW_MOVEMENT_CATEGORY,
     MOVE_FROM,
     MOVE_TO,
     MOVE_AMOUNT,
@@ -54,6 +55,7 @@ from handlers.movement_handlers import (
     new_movement_type,
     new_movement_account,
     new_movement_amount,
+    new_movement_category,
     new_movement_notes,
     new_movement_file,
     delete_movement_command,
@@ -108,6 +110,10 @@ def main():
             NEW_MOVEMENT_TYPE: [MessageHandler(filters.TEXT & ~filters.COMMAND, new_movement_type)],
             NEW_MOVEMENT_ACCOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, new_movement_account)],
             NEW_MOVEMENT_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, new_movement_amount)],
+            NEW_MOVEMENT_CATEGORY: [
+                CommandHandler('omitir', new_movement_category),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, new_movement_category)
+            ],
             NEW_MOVEMENT_NOTES: [MessageHandler(filters.TEXT, new_movement_notes)],
             NEW_MOVEMENT_FILE: [
                 MessageHandler(filters.Document.ALL | filters.PHOTO, new_movement_file),

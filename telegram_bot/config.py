@@ -76,4 +76,5 @@ Usa /login para comenzar.
     MOVE_AMOUNT,
     MOVE_NOTES,
     MOVE_FILE,
-) = range(15)
+    NEW_MOVEMENT_CATEGORY,
+) = range(16)

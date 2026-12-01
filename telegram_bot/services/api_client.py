@@ -84,6 +84,11 @@ class APIClient:
         """Obtiene resumen de cuentas"""
         return self._request('GET', '/accounts/summary')
     
+    # CATEGORIES
+    def get_categories(self) -> Dict[str, Any]:
+        """Obtiene las categorías de movimientos (id, nombre, tipo)"""
+        return self._request('GET', '/categories')
+
     # MOVEMENTS
     def get_movements(self, limit: int = 10, **filters) -> Dict[str, Any]:
         """Obtiene lista de movimientos"""

@@ -5,15 +5,17 @@
 // ============================================
 // Análisis de ingresos y gastos con IA (Google Gemini).
 //
-// Los movimientos no tienen categoría: Gemini la deduce de las anotaciones.
-// A la IA solo se le pide clasificar; los importes los suma PHP, para que las
-// cifras sean exactas. Se envían a Google las anotaciones y los importes, pero
+// Los movimientos con categoría asignada se agrupan en ella tal cual. Para los
+// que no la tienen, Gemini la deduce de las anotaciones (prefiriendo los
+// nombres de las categorías de la aplicación). A la IA solo se le pide
+// clasificar; los importes los suma PHP, para que las cifras sean exactas. Se envían a Google las anotaciones y los importes, pero
 // no los nombres de las cuentas ni las fechas.
 
 namespace Controllers;
 
 use Core\Database;
 use Core\Gemini;
+use Models\Categoria;
 use Models\ConfiguracionIA;
 use Models\Movimiento;
 
@@ -135,24 +137,29 @@ class AnalysisController
 
             $movimientos = $this->movimientoModel->findForAnalysis($userId, $filters);
 
-            // Agrupar por tipo + anotación, para enviar cada anotación una sola vez
+            // Agrupar por tipo + categoría asignada + anotación, para enviar cada
+            // anotación una sola vez. Los que ya tienen categoría también se envían
+            // (con ella) para que la IA tenga contexto y la tenga en cuenta en las
+            // observaciones, pero su categoría no se cambia.
             $grupos = [];
             $grupoDeMovimiento = [];
 
             foreach ($movimientos as $i => $mov) {
                 $nota = trim(preg_replace('/\s+/u', ' ', (string) $mov['notas']));
+                $asignada = $mov['categoria_nombre'] ?? null;
 
-                if ($nota === '') {
+                if ($nota === '' && $asignada === null) {
                     $grupoDeMovimiento[$i] = null;
                     continue;
                 }
 
-                $claveGrupo = $mov['tipo'] . '|' . mb_strtolower($nota);
+                $claveGrupo = $mov['tipo'] . '|' . ($mov['id_categoria'] ?? '') . '|' . mb_strtolower($nota);
 
                 if (!isset($grupos[$claveGrupo])) {
                     $grupos[$claveGrupo] = [
                         'tipo' => $mov['tipo'],
                         'nota' => mb_substr($nota, 0, self::MAX_LONGITUD_NOTA),
+                        'categoria' => $asignada,
                         'veces' => 0,
                         'centimos' => 0,
                     ];
@@ -183,6 +190,13 @@ class AnalysisController
                     }
                 }
 
+                // La categoría elegida por el usuario manda sobre la de la IA
+                foreach ($grupos as $claveGrupo => $g) {
+                    if ($g['categoria'] !== null) {
+                        $categoriaDeGrupo[$claveGrupo] = $g['categoria'];
+                    }
+                }
+
                 $observaciones = array_values(array_filter(
                     array_map('trim', $resultado['observaciones'] ?? []),
                     fn($o) => is_string($o) && $o !== ''
@@ -200,6 +214,8 @@ class AnalysisController
                 $categoria = $grupo === null
                     ? self::CATEGORIA_SIN_NOTA
                     : ($categoriaDeGrupo[$grupo] ?? self::CATEGORIA_OTROS);
+                // Deducida por la IA (o sin poder deducir) frente a asignada por el usuario
+                $deducida = empty($mov['categoria_nombre']);
 
                 $moneda = $mov['moneda'] ?: 'EUR';
                 $centimos = $this->centimos($mov['cantidad']);
@@ -209,6 +225,7 @@ class AnalysisController
                     $r['categorias'][$categoria] = [
                         'nombre' => $categoria,
                         'num_movimientos' => 0,
+                        'num_deducidos' => 0,
                         'totales' => [],
                         'movimientos' => [],
                     ];
@@ -216,6 +233,9 @@ class AnalysisController
 
                 $c = &$r['categorias'][$categoria];
                 $c['num_movimientos']++;
+                if ($deducida) {
+                    $c['num_deducidos']++;
+                }
                 $c['totales'][$moneda] = ($c['totales'][$moneda] ?? 0) + $centimos;
                 $c['movimientos'][] = [
                     'id' => (int) $mov['id'],
@@ -224,6 +244,7 @@ class AnalysisController
                     'moneda' => $moneda,
                     'notas' => $mov['notas'],
                     'cuenta_nombre' => $mov['cuenta_nombre'],
+                    'categoria_asignada' => !$deducida,
                 ];
 
                 $r['totales'][$moneda] = ($r['totales'][$moneda] ?? 0) + $centimos;
@@ -254,17 +275,35 @@ class AnalysisController
     {
         $otros = self::CATEGORIA_OTROS;
 
+        // Las categorías de la aplicación, para que la IA use los mismos nombres
+        $deGastos = [];
+        $deIngresos = [];
+        foreach ((new Categoria())->getAll() as $cat) {
+            if ($cat['tipo'] !== 'ingreso') {
+                $deGastos[] = $cat['nombre'];
+            }
+            if ($cat['tipo'] !== 'retirada') {
+                $deIngresos[] = $cat['nombre'];
+            }
+        }
+        $listaGastos = $deGastos ? implode(', ', $deGastos) : 'Alimentación, Restaurantes, Transporte, Hogar, Suministros, Salud, Ocio';
+        $listaIngresos = $deIngresos ? implode(', ', $deIngresos) : 'Nómina, Ventas, Regalos, Devoluciones';
+
         $instrucciones = <<<TXT
 Clasificas los movimientos de una aplicación personal de gastos. Recibes una lista
 numerada de anotaciones que el usuario escribió en sus movimientos. Cada línea tiene:
-número | tipo (GASTO o INGRESO) | veces que aparece | importe total | anotación.
+número | tipo (GASTO o INGRESO) | veces que aparece | importe total | categoría | anotación.
+
+En la columna "categoría", "?" significa que el movimiento no tiene categoría y
+debes deducirla. Si trae un nombre, es la que eligió el usuario: devuélvela tal
+cual y úsala como pista para clasificar anotaciones parecidas.
 
 Asigna a cada número una categoría corta en español:
-- Usa pocas categorías y repite exactamente el mismo nombre para cosas del mismo tipo.
-  Para los gastos, entre 4 y 12 categorías (por ejemplo: Alimentación, Restaurantes,
-  Entretenimiento, Transporte, Hogar, Suministros, Salud, Ropa, Suscripciones,
-  Tecnología, Regalos, Educación). Para los ingresos, entre 1 y 6 (por ejemplo:
-  Nómina, Ventas, Regalos, Devoluciones, Intereses).
+- Usa preferentemente las categorías de la aplicación, escritas exactamente igual.
+  Para los gastos: {$listaGastos}.
+  Para los ingresos: {$listaIngresos}.
+  Solo si ninguna encaja, crea otra corta, y repite exactamente el mismo nombre para
+  cosas del mismo tipo.
 - Todos los movimientos de la lista cuentan como gasto o ingreso real. No crees
   categorías de traspasos ni de movimientos entre cuentas: si la anotación habla de
   sacar dinero del cajero, recargar una tarjeta o pasar dinero de un sitio a otro,
@@ -280,12 +319,13 @@ TXT;
         $lineas = [];
         foreach ($grupos as $i => $g) {
             $lineas[] = sprintf(
-                '%d | %s | %d | %s | %s',
+                '%d | %s | %d | %s | %s | %s',
                 $i + 1,
                 $g['tipo'] === 'ingreso' ? 'INGRESO' : 'GASTO',
                 $g['veces'],
                 number_format($g['centimos'] / 100, 2, '.', ''),
-                $g['nota']
+                $g['categoria'] ?? '?',
+                $g['nota'] !== '' ? $g['nota'] : '(sin anotación)'
             );
         }
 

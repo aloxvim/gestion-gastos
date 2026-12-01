@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { movementsAPI, accountsAPI, openAttachment } from '../services/api';
+import { movementsAPI, accountsAPI, categoriesAPI, openAttachment } from '../services/api';
 import { Card } from '../components/common/Card';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { Button } from '../components/common/Button';
@@ -30,6 +30,7 @@ import {
   Search,
   ArrowLeftRight,
   ArrowRight,
+  Tag,
 } from 'lucide-react';
 import { formatMoney, formatDate, formatDateShort, getTransferAccounts } from '../utils/formatters';
 import toast from 'react-hot-toast';
@@ -39,6 +40,7 @@ export const MovementsPage = () => {
   const [loading, setLoading] = useState(true);
   const [movements, setMovements] = useState([]);
   const [accounts, setAccounts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createType, setCreateType] = useState('ingreso');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -49,6 +51,7 @@ export const MovementsPage = () => {
   const [filters, setFilters] = useState({
     id_cuenta: '',
     tipo: '',
+    id_categoria: '',
     fecha_desde: '',
     fecha_hasta: '',
     busqueda: '',
@@ -105,13 +108,15 @@ export const MovementsPage = () => {
 
   const loadData = async () => {
     try {
-      const [movementsRes, accountsRes] = await Promise.all([
+      const [movementsRes, accountsRes, categoriesRes] = await Promise.all([
         movementsAPI.getAll({
           limit: pagination.limit,
           offset: 0,
         }),
         accountsAPI.getAll(),
+        categoriesAPI.getAll(),
       ]);
+      setCategories(categoriesRes.data.data.categorias);
       setMovements(movementsRes.data.data.movimientos);
       setPagination((prev) => ({
         ...prev,
@@ -162,6 +167,7 @@ export const MovementsPage = () => {
       const exportFilters = {
         id_cuenta: filters.id_cuenta,
         tipo: filters.tipo,
+        id_categoria: filters.id_categoria,
         fecha_desde: filters.fecha_desde,
         fecha_hasta: filters.fecha_hasta,
       };
@@ -190,6 +196,7 @@ export const MovementsPage = () => {
       const exportFilters = {
         id_cuenta: filters.id_cuenta,
         tipo: filters.tipo,
+        id_categoria: filters.id_categoria,
         fecha_desde: filters.fecha_desde,
         fecha_hasta: filters.fecha_hasta,
       };
@@ -218,6 +225,7 @@ export const MovementsPage = () => {
     setFilters({
       id_cuenta: '',
       tipo: '',
+      id_categoria: '',
       fecha_desde: '',
       fecha_hasta: '',
       busqueda: '',
@@ -229,7 +237,7 @@ export const MovementsPage = () => {
   };
 
   const hasActiveFilters = Boolean(
-    filters.id_cuenta || filters.tipo || filters.fecha_desde || filters.fecha_hasta || filters.busqueda
+    filters.id_cuenta || filters.tipo || filters.id_categoria || filters.fecha_desde || filters.fecha_hasta || filters.busqueda
   );
 
   const totalPages = Math.ceil(pagination.total / pagination.limit);
@@ -311,6 +319,19 @@ export const MovementsPage = () => {
                 { value: 'ingreso', label: 'Ingresos' },
                 { value: 'retirada', label: 'Gastos' },
                 { value: 'transferencia', label: 'Mover dinero' },
+              ]}
+            />
+            <Select
+              label="Categoría"
+              value={filters.id_categoria}
+              onChange={(e) => {
+                setFilters({ ...filters, id_categoria: e.target.value });
+                setPagination((prev) => ({ ...prev, page: 1 }));
+              }}
+              options={[
+                { value: '', label: 'Todas' },
+                { value: 'sin', label: 'Sin categoría' },
+                ...categories.map((cat) => ({ value: cat.id, label: cat.nombre })),
               ]}
             />
             <Input
@@ -433,6 +454,9 @@ export const MovementsPage = () => {
                       Tipo
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Categoría
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Cuenta
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -471,6 +495,16 @@ export const MovementsPage = () => {
                             <TrendingDown size={14} className="mr-1" />
                             Gasto
                           </Badge>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                        {movement.categoria_nombre ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
+                            <Tag size={12} />
+                            {movement.categoria_nombre}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">-</span>
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
@@ -611,6 +645,7 @@ export const MovementsPage = () => {
           loadMovements();
         }}
         accounts={accounts}
+        categories={categories}
       />
 
       <MovementModal
@@ -625,6 +660,7 @@ export const MovementsPage = () => {
           loadMovements();
         }}
         accounts={accounts}
+        categories={categories}
         movement={selectedMovement}
       />
 

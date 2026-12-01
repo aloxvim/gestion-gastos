@@ -4,16 +4,19 @@ namespace Controllers;
 
 use Models\Movimiento;
 use Models\Cuenta;
+use Models\Categoria;
 
 class MovementController
 {
     private $movimientoModel;
     private $cuentaModel;
+    private $categoriaModel;
 
     public function __construct()
     {
         $this->movimientoModel = new Movimiento();
         $this->cuentaModel = new Cuenta();
+        $this->categoriaModel = new Categoria();
     }
 
     /**
@@ -53,7 +56,9 @@ class MovementController
                 'id_cuenta' => $data['id_cuenta'],
                 'cantidad' => floatval($data['cantidad']),
                 'notas' => isset($data['notas']) ? sanitize($data['notas']) : null,
-                'fecha_movimiento' => $data['fecha_movimiento'] ?? date('Y-m-d H:i:s')
+                'fecha_movimiento' => $data['fecha_movimiento'] ?? date('Y-m-d H:i:s'),
+                // Opcional; lanza excepción si no existe o no sirve para este tipo
+                'id_categoria' => $this->categoriaModel->validarParaMovimiento($data['id_categoria'] ?? null, $data['tipo']),
             ];
 
             // Manejar archivo adjunto
@@ -145,6 +150,11 @@ class MovementController
 
             if (isset($_GET['cantidad_max'])) {
                 $filters['cantidad_max'] = $_GET['cantidad_max'];
+            }
+
+            // Categoría: un id o 'sin' (ingresos y gastos sin categoría)
+            if (isset($_GET['id_categoria'])) {
+                $filters['id_categoria'] = $_GET['id_categoria'];
             }
 
             // Búsqueda en anotaciones (las notas admiten hasta 1000 caracteres)
@@ -286,6 +296,15 @@ class MovementController
                         $updateData[$field] = $data[$field];
                     }
                 }
+            }
+
+            // Categoría: se puede quitar enviándola vacía. Si no se envía pero cambia
+            // el tipo, la que ya tenía debe seguir sirviendo para el tipo nuevo.
+            $tipoFinal = $updateData['tipo'] ?? $movimiento['tipo'];
+            if (array_key_exists('id_categoria', $data)) {
+                $updateData['id_categoria'] = $this->categoriaModel->validarParaMovimiento($data['id_categoria'], $tipoFinal);
+            } elseif (!empty($movimiento['id_categoria']) && $tipoFinal !== $movimiento['tipo']) {
+                $this->categoriaModel->validarParaMovimiento($movimiento['id_categoria'], $tipoFinal);
             }
 
             // Manejar archivo adjunto
@@ -507,6 +526,10 @@ class MovementController
 
             if (isset($_GET['tipo'])) {
                 $filters['tipo'] = $_GET['tipo'];
+            }
+
+            if (isset($_GET['id_categoria'])) {
+                $filters['id_categoria'] = $_GET['id_categoria'];
             }
 
             if (isset($_GET['fecha_desde'])) {

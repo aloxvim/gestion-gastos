@@ -71,6 +71,8 @@ def format_movement(movement: Dict) -> str:
         msg += f"Cuenta: {movement.get('cuenta_nombre', 'N/A')}\n"
     msg += f"Cantidad: `{cantidad}`\n"
     msg += f"Fecha: {fecha}\n"
+    if movement.get('categoria_nombre'):
+        msg += f"Categoría: {movement['categoria_nombre']}\n"
     
     if movement.get('notas'):
         msg += f"Notas: {movement['notas'][:100]}\n"
@@ -113,8 +115,9 @@ def format_movements_list(movements: List[Dict]) -> str:
             cuentas = movement.get('cuenta_nombre', 'N/A')
         msg += f"{tipo_emoji} *{cantidad}* - {cuentas}\n"
         
-        # Fecha e ID
-        msg += f"📅 {fecha} • ID: `{movement['id']}`\n"
+        # Fecha, categoría e ID
+        categoria = f" • 🏷 {movement['categoria_nombre']}" if movement.get('categoria_nombre') else ""
+        msg += f"📅 {fecha}{categoria} • ID: `{movement['id']}`\n"
         
         # Notas si existen
         if movement.get('notas'):

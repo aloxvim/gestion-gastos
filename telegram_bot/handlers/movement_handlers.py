@@ -9,6 +9,7 @@ from config import (
     NEW_MOVEMENT_TYPE,
     NEW_MOVEMENT_ACCOUNT,
     NEW_MOVEMENT_AMOUNT,
+    NEW_MOVEMENT_CATEGORY,
     NEW_MOVEMENT_NOTES,
     NEW_MOVEMENT_FILE
 )
@@ -134,21 +135,71 @@ async def new_movement_amount(update: Update, context: ContextTypes.DEFAULT_TYPE
             raise ValueError("La cantidad debe ser mayor a 0")
         
         context.user_data['new_movement_cantidad'] = amount
-        
-        await update.message.reply_text(
-            f"Cantidad: *€{amount:.2f}*\n\n"
-            "¿Deseas agregar notas? (opcional)\n\n"
-            "Escribe las notas o envía /omitir para continuar.",
-            parse_mode='Markdown'
-        )
-        return NEW_MOVEMENT_NOTES
-        
     except ValueError:
         await update.message.reply_text(
             "❌ Cantidad inválida. Ingresa un número positivo.\n"
             "Ejemplo: 50.00"
         )
         return NEW_MOVEMENT_AMOUNT
+
+    # Categorías que sirven para este tipo (las suyas y las de 'ambos')
+    tipo = context.user_data['new_movement_tipo']
+    try:
+        api = session_manager.get_api_client(update.effective_user.id)
+        categorias = [
+            c for c in api.get_categories()['data']['categorias']
+            if c['tipo'] in (tipo, 'ambos')
+        ]
+    except Exception:
+        categorias = []  # Sin categorías disponibles: se guarda sin categoría
+
+    context.user_data['new_movement_categorias'] = categorias
+    context.user_data['new_movement_categoria'] = None
+
+    if not categorias:
+        await update.message.reply_text(
+            f"Cantidad: *€{amount:.2f}*\n\n" + NOTES_PROMPT,
+            parse_mode='Markdown'
+        )
+        return NEW_MOVEMENT_NOTES
+
+    message = f"Cantidad: *€{amount:.2f}*\n\nElige una categoría (opcional):\n\n"
+    for i, categoria in enumerate(categorias, 1):
+        message += f"{i}. {categoria['nombre']}\n"
+    message += "\nResponde con el número, o /omitir para dejarlo sin categoría."
+
+    await update.message.reply_text(message, parse_mode='Markdown')
+    return NEW_MOVEMENT_CATEGORY
+
+
+NOTES_PROMPT = (
+    "¿Deseas agregar notas? (opcional)\n\n"
+    "Escribe las notas o envía /omitir para continuar."
+)
+
+
+@require_login
+async def new_movement_category(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Recibe la categoría (número de la lista) o /omitir"""
+    texto = update.message.text.strip()
+    categorias = context.user_data.get('new_movement_categorias', [])
+
+    if texto == '/omitir':
+        elegida = None
+    elif texto.isdigit() and 1 <= int(texto) <= len(categorias):
+        elegida = categorias[int(texto) - 1]
+    else:
+        await update.message.reply_text(
+            f"❌ Responde con un número del 1 al {len(categorias)}, o /omitir."
+        )
+        return NEW_MOVEMENT_CATEGORY
+
+    context.user_data['new_movement_categoria'] = elegida['id'] if elegida else None
+    context.user_data['new_movement_categoria_nombre'] = elegida['nombre'] if elegida else None
+
+    cabecera = f"Categoría: *{elegida['nombre']}*\n\n" if elegida else "Sin categoría.\n\n"
+    await update.message.reply_text(cabecera + NOTES_PROMPT, parse_mode='Markdown')
+    return NEW_MOVEMENT_NOTES
 
 @require_login
 async def new_movement_notes(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -232,6 +283,7 @@ async def new_movement_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
             'id_cuenta': context.user_data['new_movement_cuenta'],
             'cantidad': context.user_data['new_movement_cantidad'],
             'notas': context.user_data['new_movement_notas'],
+            'id_categoria': context.user_data.get('new_movement_categoria') or '',
             'fecha_movimiento': datetime.now().strftime('%Y-%m-%d %H:%M:00')  # Fecha con hora
         }
         
@@ -247,8 +299,10 @@ async def new_movement_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(
             f"✅ *{tipo_text} registrado exitosamente!*\n\n"
             f"{tipo_emoji} Cantidad: €{data['cantidad']:.2f}\n"
-            f"Cuenta: {context.user_data['new_movement_cuenta_nombre']}\n\n"
-            "Usa /movimientos para ver tu historial.",
+            f"Cuenta: {context.user_data['new_movement_cuenta_nombre']}\n"
+            + (f"Categoría: {context.user_data['new_movement_categoria_nombre']}\n"
+               if context.user_data.get('new_movement_categoria_nombre') else "")
+            + "\nUsa /movimientos para ver tu historial.",
             parse_mode='Markdown'
         )
         

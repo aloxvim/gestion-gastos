@@ -27,6 +27,7 @@ use Controllers\MovementController;
 use Controllers\AdminController;
 use Controllers\TagController;
 use Controllers\AnalysisController;
+use Controllers\CategoryController;
 
 $router = new Router();
 
@@ -213,6 +214,9 @@ $router->delete('/movements/:id/attachment', function ($id) {
     $controller->deleteAttachment($userId, $id);
 }, [AuthMiddleware::class]);
 
+// Categorías de movimientos (para elegirlas en formularios y filtros)
+$router->get('/categories', [CategoryController::class, 'getAll'], [AuthMiddleware::class]);
+
 // Análisis con IA (Google Gemini)
 $router->get('/analysis/config', function () {
     $userId = $GLOBALS['current_user']['id'];
@@ -297,6 +301,31 @@ $router->delete('/admin/tags/:id', function ($id) {
     $userId = $GLOBALS['current_user']['id'];
     $controller = new TagController();
     $controller->delete($userId, $id);
+}, [OwnerMiddleware::class]);
+
+// Gestión de categorías de movimientos (solo propietario)
+$router->post('/admin/categories', function () {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new CategoryController();
+    $controller->create($userId);
+}, [OwnerMiddleware::class]);
+
+$router->put('/admin/categories/:id', function ($id) {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new CategoryController();
+    $controller->update($userId, $id);
+}, [OwnerMiddleware::class]);
+
+$router->delete('/admin/categories/:id', function ($id) {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new CategoryController();
+    $controller->delete($userId, $id);
+}, [OwnerMiddleware::class]);
+
+$router->post('/admin/categories/:id/merge', function ($id) {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new CategoryController();
+    $controller->merge($userId, $id);
 }, [OwnerMiddleware::class]);
 
 // Ejecutar router

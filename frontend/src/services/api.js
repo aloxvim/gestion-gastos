@@ -130,6 +130,11 @@ export const tagsAPI = {
   getAll: () => api.get('/tags'),
 };
 
+// Categorías de movimientos
+export const categoriesAPI = {
+  getAll: () => api.get('/categories'),
+};
+
 // Análisis con IA (Google Gemini)
 export const analysisAPI = {
   getConfig: () => api.get('/analysis/config'),
@@ -149,6 +154,10 @@ export const adminAPI = {
   createTag: (data) => api.post('/admin/tags', data),
   updateTag: (id, data) => api.put(`/admin/tags/${id}`, data),
   deleteTag: (id) => api.delete(`/admin/tags/${id}`),
+  createCategory: (data) => api.post('/admin/categories', data),
+  updateCategory: (id, data) => api.put(`/admin/categories/${id}`, data),
+  deleteCategory: (id) => api.delete(`/admin/categories/${id}`),
+  mergeCategory: (id, data) => api.post(`/admin/categories/${id}/merge`, data),
 };
 
 export default api;

@@ -35,3 +35,7 @@ export const formatDateShort = (date) => {
     day: 'numeric',
   });
 };
+// Categorías que se pueden elegir para un ingreso o un gasto
+// (las de su tipo y las de tipo 'ambos')
+export const categoriesForType = (categories, tipo) =>
+  categories.filter((cat) => cat.tipo === 'ambos' || cat.tipo === tipo);

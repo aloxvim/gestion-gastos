@@ -6,6 +6,7 @@ import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Paperclip, Upload, X } from 'lucide-react';
 import { movementsAPI, openAttachment } from '../../services/api';
+import { categoriesForType } from '../../utils/formatters';
 import toast from 'react-hot-toast';
 
 // Tamaño máximo de un backup a importar. Debe coincidir con upload_max_filesize
@@ -19,7 +20,7 @@ const MAX_IMPORT_MB = 256;
 const otherAccountId = (accounts, accountId) =>
   accounts.find((acc) => String(acc.id) !== String(accountId))?.id || '';
 
-export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, movement = null, defaultType = 'ingreso' }) => {
+export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, categories = [], movement = null, defaultType = 'ingreso' }) => {
   const isEdit = !!movement;
   // "Mover dinero" se guarda como retirada (origen) + ingreso (destino) enlazados
   const isEditingTransfer = isEdit && !!movement.id_transferencia;
@@ -28,6 +29,7 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, movement =
     tipo: 'ingreso',
     id_cuenta: '',
     id_cuenta_destino: '',
+    id_categoria: '',
     cantidad: '',
     notas: '',
     fecha_movimiento: new Date().toISOString().slice(0, 10),
@@ -53,6 +55,7 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, movement =
         tipo: movement.id_transferencia ? 'transferencia' : movement.tipo,
         id_cuenta: movement.id_transferencia ? origen || '' : movement.id_cuenta,
         id_cuenta_destino: movement.id_transferencia ? destino || '' : '',
+        id_categoria: movement.id_categoria || '',
         cantidad: movement.cantidad,
         notas: movement.notas || '',
         fecha_movimiento: movement.fecha_movimiento.slice(0, 10),
@@ -67,6 +70,7 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, movement =
         tipo: defaultType === 'transferencia' && accounts.length < 2 ? 'ingreso' : defaultType,
         id_cuenta: origen,
         id_cuenta_destino: otherAccountId(accounts, origen),
+        id_categoria: '',
         cantidad: '',
         notas: '',
         fecha_movimiento: new Date().toISOString().slice(0, 10),
@@ -104,6 +108,8 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, movement =
       formDataToSend.append('id_cuenta', formData.id_cuenta);
       formDataToSend.append('cantidad', formData.cantidad);
       formDataToSend.append('notas', formData.notas);
+      // Vacía = sin categoría (al editar, la quita)
+      formDataToSend.append('id_categoria', formData.id_categoria);
       formDataToSend.append('fecha_movimiento', `${formData.fecha_movimiento} ${formData.hora_movimiento}:00`);
 
       if (file) {
@@ -227,6 +233,11 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, movement =
                 setFormData((prev) => ({
                   ...prev,
                   tipo,
+                  // Quitar la categoría si no sirve para el tipo nuevo
+                  id_categoria: categoriesForType(categories, tipo)
+                    .some((cat) => String(cat.id) === String(prev.id_categoria))
+                    ? prev.id_categoria
+                    : '',
                   id_cuenta_destino: String(prev.id_cuenta_destino) === String(prev.id_cuenta)
                     ? otherAccountId(accounts, prev.id_cuenta)
                     : prev.id_cuenta_destino,
@@ -244,6 +255,21 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, movement =
               required
             />
           </div>
+        )}
+
+        {!isTransfer && (
+          <Select
+            label="Categoría (opcional)"
+            value={formData.id_categoria}
+            onChange={(e) => setFormData({ ...formData, id_categoria: e.target.value })}
+            options={[
+              { value: '', label: 'Sin categoría' },
+              ...categoriesForType(categories, formData.tipo).map((cat) => ({
+                value: cat.id,
+                label: cat.nombre,
+              })),
+            ]}
+          />
         )}
 
         <Input

@@ -86,7 +86,7 @@ class APIClient:
     
     # CATEGORIES
     def get_categories(self) -> Dict[str, Any]:
-        """Obtiene las categorías de movimientos (id, nombre, tipo)"""
+        """Obtiene las categorías de movimientos (id, nombre)"""
         return self._request('GET', '/categories')
 
     # MOVEMENTS

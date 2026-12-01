@@ -622,15 +622,6 @@ const TagModal = ({ isOpen, onClose, onSuccess, tag = null }) => {
 // ============================================
 // Categories Tab
 // ============================================
-const CATEGORY_TYPES = [
-  { value: 'retirada', label: 'Gastos' },
-  { value: 'ingreso', label: 'Ingresos' },
-  { value: 'ambos', label: 'Ingresos y gastos' },
-];
-
-const categoryTypeLabel = (tipo) =>
-  CATEGORY_TYPES.find((t) => t.value === tipo)?.label || tipo;
-
 const CategoriesTab = () => {
   const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState([]);
@@ -707,7 +698,7 @@ const CategoriesTab = () => {
                   <div className="min-w-0">
                     <p className="font-medium text-gray-900 truncate">{cat.nombre}</p>
                     <p className="text-sm text-gray-600">
-                      {categoryTypeLabel(cat.tipo)} · {cat.movimientos_usando} mov.
+                      {cat.movimientos_usando} movimiento(s)
                     </p>
                   </div>
                 </div>
@@ -790,12 +781,10 @@ const CategoriesTab = () => {
 const CategoryModal = ({ isOpen, onClose, onSuccess, category = null }) => {
   const [loading, setLoading] = useState(false);
   const [nombre, setNombre] = useState('');
-  const [tipo, setTipo] = useState('retirada');
 
   useEffect(() => {
     if (isOpen) {
       setNombre(category?.nombre || '');
-      setTipo(category?.tipo || 'retirada');
     }
   }, [category, isOpen]);
 
@@ -805,10 +794,10 @@ const CategoryModal = ({ isOpen, onClose, onSuccess, category = null }) => {
 
     try {
       if (category) {
-        await adminAPI.updateCategory(category.id, { nombre, tipo });
+        await adminAPI.updateCategory(category.id, { nombre });
         toast.success('Categoría actualizada');
       } else {
-        await adminAPI.createCategory({ nombre, tipo });
+        await adminAPI.createCategory({ nombre });
         toast.success('Categoría creada');
       }
       onSuccess();
@@ -829,12 +818,6 @@ const CategoryModal = ({ isOpen, onClose, onSuccess, category = null }) => {
           maxLength="50"
           required
         />
-        <Select
-          label="Se usa en"
-          value={tipo}
-          onChange={(e) => setTipo(e.target.value)}
-          options={CATEGORY_TYPES}
-        />
         <div className="flex gap-3">
           <Button type="button" variant="secondary" onClick={onClose} className="flex-1">
             Cancelar
@@ -854,7 +837,7 @@ const MergeCategoryModal = ({ isOpen, onClose, onSuccess, category, categories }
 
   const options = categories
     .filter((cat) => category && cat.id !== category.id)
-    .map((cat) => ({ value: cat.id, label: `${cat.nombre} (${categoryTypeLabel(cat.tipo)})` }));
+    .map((cat) => ({ value: cat.id, label: cat.nombre }));
 
   useEffect(() => {
     if (isOpen) {

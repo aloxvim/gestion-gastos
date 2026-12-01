@@ -3,8 +3,8 @@
 -- ============================================
 -- Cada ingreso o gasto puede tener una categoría (una sola). Las categorías
 -- son comunes a todos los usuarios y solo las gestiona el propietario, como
--- las etiquetas de las cuentas. Cada una indica para qué sirve: ingresos,
--- gastos o ambos. Los "mover dinero" nunca llevan categoría.
+-- las etiquetas de las cuentas. Cualquier categoría vale para ingresos y
+-- gastos. Los "mover dinero" nunca llevan categoría.
 --
 -- Esta migración solo AÑADE: una tabla nueva con unas categorías de partida y
 -- una columna opcional en movimientos. No modifica ni borra datos; los
@@ -36,29 +36,27 @@ SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS categorias (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(50) NOT NULL UNIQUE,
-    -- Para qué movimientos se puede elegir: ingresos, gastos (retirada) o ambos
-    tipo ENUM('ingreso', 'retirada', 'ambos') NOT NULL DEFAULT 'ambos',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO categorias (nombre, tipo) VALUES
-    ('Alimentación', 'retirada'),
-    ('Restaurantes', 'retirada'),
-    ('Transporte', 'retirada'),
-    ('Hogar', 'retirada'),
-    ('Suministros', 'retirada'),
-    ('Salud', 'retirada'),
-    ('Ocio', 'retirada'),
-    ('Ropa', 'retirada'),
-    ('Suscripciones', 'retirada'),
-    ('Tecnología', 'retirada'),
-    ('Educación', 'retirada'),
-    ('Nómina', 'ingreso'),
-    ('Ventas', 'ingreso'),
-    ('Devoluciones', 'ingreso'),
-    ('Intereses', 'ingreso'),
-    ('Regalos', 'ambos'),
-    ('Otros', 'ambos');
+INSERT IGNORE INTO categorias (nombre) VALUES
+    ('Alimentación'),
+    ('Restaurantes'),
+    ('Transporte'),
+    ('Hogar'),
+    ('Suministros'),
+    ('Salud'),
+    ('Ocio'),
+    ('Ropa'),
+    ('Suscripciones'),
+    ('Tecnología'),
+    ('Educación'),
+    ('Nómina'),
+    ('Ventas'),
+    ('Devoluciones'),
+    ('Intereses'),
+    ('Regalos'),
+    ('Otros');
 
 -- RESTRICT: una categoría con movimientos no se puede borrar (hay que
 -- fusionarla antes con otra desde el panel de administración)

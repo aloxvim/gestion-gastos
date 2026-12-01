@@ -649,11 +649,11 @@ class Movimiento
 
     /**
      * Busca por nombre la categoría de un movimiento importado y devuelve su id.
-     * Si no existe o no sirve para ese tipo, el movimiento se importa sin
-     * categoría y se añade una advertencia (las categorías solo las crea el
+     * Si no existe, el movimiento se importa sin categoría y se añade una
+     * advertencia (las categorías solo las crea el
      * propietario, así que no se crean al importar).
      */
-    private function categoriaImportada($nombre, $tipo, &$cache, &$errors, $donde)
+    private function categoriaImportada($nombre, &$cache, &$errors, $donde)
     {
         $nombre = trim((string) $nombre);
         $clave = mb_strtolower($nombre);
@@ -665,10 +665,6 @@ class Movimiento
 
         if (!$categoria) {
             $errors[] = "{$donde} - Advertencia: la categoría '{$nombre}' no existe (importado sin categoría)";
-            return null;
-        }
-        if (!Categoria::admiteTipo($categoria, $tipo)) {
-            $errors[] = "{$donde} - Advertencia: la categoría '{$categoria['nombre']}' no admite este tipo de movimiento (importado sin categoría)";
             return null;
         }
 
@@ -923,7 +919,7 @@ class Movimiento
                     $dataToInsert['id_transferencia'] = $mapaTransferencias[$mov['id_transferencia']];
                 } elseif (!empty($mov['categoria'])) {
                     $dataToInsert['id_categoria'] = $this->categoriaImportada(
-                        $mov['categoria'], $mov['tipo'], $categoriasCache, $errors, "Movimiento #" . ($index + 1)
+                        $mov['categoria'], $categoriasCache, $errors, "Movimiento #" . ($index + 1)
                     );
                 }
 
@@ -1107,7 +1103,7 @@ class Movimiento
                     'notas' => $notas ?: null,
                     'fecha_movimiento' => $fecha,
                     'id_categoria' => trim($categoriaNombre) !== ''
-                        ? $this->categoriaImportada($categoriaNombre, $tipo, $categoriasCache, $errors, "Línea " . ($index + 2))
+                        ? $this->categoriaImportada($categoriaNombre, $categoriasCache, $errors, "Línea " . ($index + 2))
                         : null,
                 ]);
 

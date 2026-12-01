@@ -276,18 +276,10 @@ class AnalysisController
         $otros = self::CATEGORIA_OTROS;
 
         // Las categorías de la aplicación, para que la IA use los mismos nombres
-        $deGastos = [];
-        $deIngresos = [];
-        foreach ((new Categoria())->getAll() as $cat) {
-            if ($cat['tipo'] !== 'ingreso') {
-                $deGastos[] = $cat['nombre'];
-            }
-            if ($cat['tipo'] !== 'retirada') {
-                $deIngresos[] = $cat['nombre'];
-            }
-        }
-        $listaGastos = $deGastos ? implode(', ', $deGastos) : 'Alimentación, Restaurantes, Transporte, Hogar, Suministros, Salud, Ocio';
-        $listaIngresos = $deIngresos ? implode(', ', $deIngresos) : 'Nómina, Ventas, Regalos, Devoluciones';
+        $nombres = array_column((new Categoria())->getAll(), 'nombre');
+        $listaCategorias = $nombres
+            ? implode(', ', $nombres)
+            : 'Alimentación, Restaurantes, Transporte, Hogar, Suministros, Salud, Ocio, Nómina, Ventas, Regalos';
 
         $instrucciones = <<<TXT
 Clasificas los movimientos de una aplicación personal de gastos. Recibes una lista
@@ -299,9 +291,8 @@ debes deducirla. Si trae un nombre, es la que eligió el usuario: devuélvela ta
 cual y úsala como pista para clasificar anotaciones parecidas.
 
 Asigna a cada número una categoría corta en español:
-- Usa preferentemente las categorías de la aplicación, escritas exactamente igual.
-  Para los gastos: {$listaGastos}.
-  Para los ingresos: {$listaIngresos}.
+- Usa preferentemente las categorías de la aplicación, escritas exactamente igual:
+  {$listaCategorias}.
   Solo si ninguna encaja, crea otra corta, y repite exactamente el mismo nombre para
   cosas del mismo tipo.
 - Todos los movimientos de la lista cuentan como gasto o ingreso real. No crees

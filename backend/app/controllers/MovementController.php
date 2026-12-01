@@ -57,8 +57,8 @@ class MovementController
                 'cantidad' => floatval($data['cantidad']),
                 'notas' => isset($data['notas']) ? sanitize($data['notas']) : null,
                 'fecha_movimiento' => $data['fecha_movimiento'] ?? date('Y-m-d H:i:s'),
-                // Opcional; lanza excepción si no existe o no sirve para este tipo
-                'id_categoria' => $this->categoriaModel->validarParaMovimiento($data['id_categoria'] ?? null, $data['tipo']),
+                // Opcional; lanza excepción si no existe
+                'id_categoria' => $this->categoriaModel->validarParaMovimiento($data['id_categoria'] ?? null),
             ];
 
             // Manejar archivo adjunto
@@ -298,13 +298,9 @@ class MovementController
                 }
             }
 
-            // Categoría: se puede quitar enviándola vacía. Si no se envía pero cambia
-            // el tipo, la que ya tenía debe seguir sirviendo para el tipo nuevo.
-            $tipoFinal = $updateData['tipo'] ?? $movimiento['tipo'];
+            // Categoría: se puede quitar enviándola vacía
             if (array_key_exists('id_categoria', $data)) {
-                $updateData['id_categoria'] = $this->categoriaModel->validarParaMovimiento($data['id_categoria'], $tipoFinal);
-            } elseif (!empty($movimiento['id_categoria']) && $tipoFinal !== $movimiento['tipo']) {
-                $this->categoriaModel->validarParaMovimiento($movimiento['id_categoria'], $tipoFinal);
+                $updateData['id_categoria'] = $this->categoriaModel->validarParaMovimiento($data['id_categoria']);
             }
 
             // Manejar archivo adjunto

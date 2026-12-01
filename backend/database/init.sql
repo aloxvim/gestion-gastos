@@ -28,33 +28,32 @@ INSERT INTO etiquetas (nombre) VALUES
     ('ING'),
     ('Otro');
 
--- Tabla de Categorías de movimientos (las gestiona el propietario)
--- tipo: para qué movimientos se puede elegir. Ver database/migrations/003_categorias.sql
+-- Tabla de Categorías de movimientos (las gestiona el propietario; cualquiera
+-- sirve para ingresos y gastos). Ver database/migrations/003_categorias.sql
 CREATE TABLE IF NOT EXISTS categorias (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(50) NOT NULL UNIQUE,
-    tipo ENUM('ingreso', 'retirada', 'ambos') NOT NULL DEFAULT 'ambos',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO categorias (nombre, tipo) VALUES
-    ('Alimentación', 'retirada'),
-    ('Restaurantes', 'retirada'),
-    ('Transporte', 'retirada'),
-    ('Hogar', 'retirada'),
-    ('Suministros', 'retirada'),
-    ('Salud', 'retirada'),
-    ('Ocio', 'retirada'),
-    ('Ropa', 'retirada'),
-    ('Suscripciones', 'retirada'),
-    ('Tecnología', 'retirada'),
-    ('Educación', 'retirada'),
-    ('Nómina', 'ingreso'),
-    ('Ventas', 'ingreso'),
-    ('Devoluciones', 'ingreso'),
-    ('Intereses', 'ingreso'),
-    ('Regalos', 'ambos'),
-    ('Otros', 'ambos');
+INSERT INTO categorias (nombre) VALUES
+    ('Alimentación'),
+    ('Restaurantes'),
+    ('Transporte'),
+    ('Hogar'),
+    ('Suministros'),
+    ('Salud'),
+    ('Ocio'),
+    ('Ropa'),
+    ('Suscripciones'),
+    ('Tecnología'),
+    ('Educación'),
+    ('Nómina'),
+    ('Ventas'),
+    ('Devoluciones'),
+    ('Intereses'),
+    ('Regalos'),
+    ('Otros');
 
 -- Tabla de Usuarios
 CREATE TABLE IF NOT EXISTS usuarios (
@@ -124,7 +123,7 @@ CREATE TABLE IF NOT EXISTS cuentas (
 -- Tabla de Movimientos
 CREATE TABLE IF NOT EXISTS movimientos (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    tipo ENUM('ingreso', 'retirada') NOT NULL,
+    tipo ENUM('ingreso') NOT NULL,
     id_cuenta INT NOT NULL,
     cantidad DECIMAL(15, 2) NOT NULL,
     notas VARCHAR(1000) DEFAULT NULL,

@@ -7,13 +7,12 @@ use Exception;
 
 /**
  * Categorías de los movimientos. Son comunes a todos los usuarios y solo las
- * gestiona el propietario. Cada una indica para qué movimientos se puede
- * elegir (tipo): 'ingreso', 'retirada' o 'ambos'. Los "mover dinero" no
- * llevan categoría.
+ * gestiona el propietario. Cualquier categoría sirve para cualquier ingreso o
+ * gasto (sin reglas por tipo: cada uno clasifica como quiere). Los "mover
+ * dinero" no llevan categoría.
  */
 class Categoria
 {
-    public const TIPOS = ['ingreso', 'retirada', 'ambos'];
     public const MAX_NOMBRE = 50;
 
     private $db;
@@ -28,11 +27,11 @@ class Categoria
      */
     public function getAll()
     {
-        $sql = "SELECT cat.id, cat.nombre, cat.tipo,
+        $sql = "SELECT cat.id, cat.nombre,
                        COUNT(m.id) AS movimientos_usando
                 FROM categorias cat
                 LEFT JOIN movimientos m ON m.id_categoria = cat.id
-                GROUP BY cat.id, cat.nombre, cat.tipo
+                GROUP BY cat.id, cat.nombre
                 ORDER BY cat.nombre ASC";
         return $this->db->fetchAll($sql);
     }
@@ -51,18 +50,10 @@ class Categoria
     }
 
     /**
-     * Indica si una categoría se puede usar en un movimiento de ese tipo
+     * Comprueba que la categoría exista. Devuelve el id (int) o null si no se
+     * indicó ninguna.
      */
-    public static function admiteTipo($categoria, $tipoMovimiento)
-    {
-        return $categoria['tipo'] === 'ambos' || $categoria['tipo'] === $tipoMovimiento;
-    }
-
-    /**
-     * Comprueba que la categoría exista y sirva para el tipo de movimiento.
-     * Devuelve el id (int) o null si no se indicó ninguna.
-     */
-    public function validarParaMovimiento($idCategoria, $tipoMovimiento)
+    public function validarParaMovimiento($idCategoria)
     {
         if ($idCategoria === null || $idCategoria === '') {
             return null;
@@ -73,50 +64,33 @@ class Categoria
             throw new Exception("La categoría indicada no existe");
         }
 
-        if (!self::admiteTipo($categoria, $tipoMovimiento)) {
-            $para = $categoria['tipo'] === 'ingreso' ? 'ingresos' : 'gastos';
-            throw new Exception("La categoría '{$categoria['nombre']}' solo se puede usar en {$para}");
-        }
-
         return (int) $categoria['id'];
     }
 
-    public function create($nombre, $tipo)
+    public function create($nombre)
     {
-        $this->validarDatos($nombre, $tipo);
+        $this->validarNombre($nombre);
 
         if ($this->findByName($nombre)) {
             throw new Exception("Ya existe una categoría con ese nombre");
         }
 
-        return $this->db->insert('categorias', ['nombre' => $nombre, 'tipo' => $tipo]);
+        return $this->db->insert('categorias', ['nombre' => $nombre]);
     }
 
     /**
-     * Renombra o cambia el tipo. Se permite aunque esté en uso, salvo que el
-     * nuevo tipo deje fuera movimientos que ya la tienen.
+     * Renombra una categoría (aunque esté en uso)
      */
-    public function update($id, $nombre, $tipo)
+    public function update($id, $nombre)
     {
-        $this->validarDatos($nombre, $tipo);
+        $this->validarNombre($nombre);
 
         $existente = $this->findByName($nombre);
         if ($existente && (int) $existente['id'] !== (int) $id) {
             throw new Exception("Ya existe una categoría con ese nombre");
         }
 
-        if ($tipo !== 'ambos') {
-            $incompatibles = $this->db->fetchColumn(
-                "SELECT COUNT(*) FROM movimientos WHERE id_categoria = :id AND tipo <> :tipo",
-                ['id' => $id, 'tipo' => $tipo]
-            );
-            if ($incompatibles > 0) {
-                $otros = $tipo === 'ingreso' ? 'gastos' : 'ingresos';
-                throw new Exception("No se puede cambiar el tipo: hay {$incompatibles} {$otros} con esta categoría");
-            }
-        }
-
-        return $this->db->update('categorias', ['nombre' => $nombre, 'tipo' => $tipo], 'id = :id', ['id' => $id]);
+        return $this->db->update('categorias', ['nombre' => $nombre], 'id = :id', ['id' => $id]);
     }
 
     public function countMovimientos($id)
@@ -142,7 +116,7 @@ class Categoria
      * Devuelve el número de movimientos cambiados.
      *
      * El UPDATE dispara el trigger de balance de cada fila, pero como no cambian
-     * ni el tipo, ni la cantidad ni la cuenta, el saldo queda igual.
+     * ni el tipo, ni la cantidad, ni la cuenta, el saldo queda igual.
      */
     public function merge($idOrigen, $idDestino)
     {
@@ -156,16 +130,6 @@ class Categoria
             throw new Exception("Categoría no encontrada");
         }
 
-        if ($destino['tipo'] !== 'ambos') {
-            $incompatibles = $this->db->fetchColumn(
-                "SELECT COUNT(*) FROM movimientos WHERE id_categoria = :id AND tipo <> :tipo",
-                ['id' => $idOrigen, 'tipo' => $destino['tipo']]
-            );
-            if ($incompatibles > 0) {
-                $para = $destino['tipo'] === 'ingreso' ? 'ingresos' : 'gastos';
-                throw new Exception("'{$destino['nombre']}' solo admite {$para} y '{$origen['nombre']}' tiene {$incompatibles} movimiento(s) de otro tipo");
-            }
-        }
 
         // Transacción propia salvo que ya haya una abierta
         $pdo = $this->db->getConnection();
@@ -198,16 +162,13 @@ class Categoria
         ];
     }
 
-    private function validarDatos($nombre, $tipo)
+    private function validarNombre($nombre)
     {
         if ($nombre === '') {
             throw new Exception("El nombre de la categoría es obligatorio");
         }
         if (mb_strlen($nombre) > self::MAX_NOMBRE) {
             throw new Exception("El nombre no puede tener más de " . self::MAX_NOMBRE . " caracteres");
-        }
-        if (!in_array($tipo, self::TIPOS, true)) {
-            throw new Exception("El tipo debe ser 'ingreso', 'retirada' o 'ambos'");
         }
     }
 }

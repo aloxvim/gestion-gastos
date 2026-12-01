@@ -142,14 +142,10 @@ async def new_movement_amount(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         return NEW_MOVEMENT_AMOUNT
 
-    # Categorías que sirven para este tipo (las suyas y las de 'ambos')
-    tipo = context.user_data['new_movement_tipo']
+    # Cualquier categoría vale para ingresos y gastos
     try:
         api = session_manager.get_api_client(update.effective_user.id)
-        categorias = [
-            c for c in api.get_categories()['data']['categorias']
-            if c['tipo'] in (tipo, 'ambos')
-        ]
+        categorias = api.get_categories()['data']['categorias']
     except Exception:
         categorias = []  # Sin categorías disponibles: se guarda sin categoría
 

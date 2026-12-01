@@ -6,7 +6,6 @@ import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Paperclip, Upload, X } from 'lucide-react';
 import { movementsAPI, openAttachment } from '../../services/api';
-import { categoriesForType } from '../../utils/formatters';
 import toast from 'react-hot-toast';
 
 // Tamaño máximo de un backup a importar. Debe coincidir con upload_max_filesize
@@ -233,11 +232,6 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, categories
                 setFormData((prev) => ({
                   ...prev,
                   tipo,
-                  // Quitar la categoría si no sirve para el tipo nuevo
-                  id_categoria: categoriesForType(categories, tipo)
-                    .some((cat) => String(cat.id) === String(prev.id_categoria))
-                    ? prev.id_categoria
-                    : '',
                   id_cuenta_destino: String(prev.id_cuenta_destino) === String(prev.id_cuenta)
                     ? otherAccountId(accounts, prev.id_cuenta)
                     : prev.id_cuenta_destino,
@@ -264,7 +258,7 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, categories
             onChange={(e) => setFormData({ ...formData, id_categoria: e.target.value })}
             options={[
               { value: '', label: 'Sin categoría' },
-              ...categoriesForType(categories, formData.tipo).map((cat) => ({
+              ...categories.map((cat) => ({
                 value: cat.id,
                 label: cat.nombre,
               })),

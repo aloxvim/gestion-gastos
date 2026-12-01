@@ -32,9 +32,9 @@ class CategoryController
     public function create($userId)
     {
         try {
-            [$nombre, $tipo] = $this->leerDatos();
+            $nombre = $this->leerNombre();
 
-            $id = $this->categoriaModel->create($nombre, $tipo);
+            $id = $this->categoriaModel->create($nombre);
 
             logAction($userId, "ha creado la categoría '{$nombre}'");
 
@@ -52,9 +52,9 @@ class CategoryController
                 jsonError("Categoría no encontrada", 404);
             }
 
-            [$nombre, $tipo] = $this->leerDatos();
+            $nombre = $this->leerNombre();
 
-            $this->categoriaModel->update($id, $nombre, $tipo);
+            $this->categoriaModel->update($id, $nombre);
 
             logAction($userId, "ha modificado la categoría '{$categoria['nombre']}'"
                 . ($categoria['nombre'] !== $nombre ? " a '{$nombre}'" : ''));
@@ -105,14 +105,11 @@ class CategoryController
         }
     }
 
-    private function leerDatos()
+    private function leerNombre()
     {
         $data = json_decode(file_get_contents('php://input'), true) ?? [];
 
-        return [
-            sanitize((string) ($data['nombre'] ?? '')),
-            (string) ($data['tipo'] ?? 'ambos'),
-        ];
+        return sanitize((string) ($data['nombre'] ?? ''));
     }
 
     /**

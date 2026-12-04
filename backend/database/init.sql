@@ -213,6 +213,8 @@ CREATE TABLE IF NOT EXISTS presupuestos (
     moneda VARCHAR(3) NOT NULL DEFAULT 'EUR',
     importe DECIMAL(15, 2) NOT NULL,
     mes CHAR(7) DEFAULT NULL,
+    -- Texto opcional que explica una excepción ("Navidad"). Ver migrations/006_motivo_presupuesto.sql
+    motivo VARCHAR(50) DEFAULT NULL,
     mes_clave CHAR(7) AS (COALESCE(mes, '')) STORED,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

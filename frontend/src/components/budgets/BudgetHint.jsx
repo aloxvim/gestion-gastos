@@ -58,19 +58,21 @@ export const BudgetHint = ({ isOpen, tipo, idCategoria, cantidad, fecha, account
   const totalCents = gastadoCents + esteCents;
   const pct = importeCents > 0 ? Math.round((totalCents * 100) / importeCents) : 0;
   const money = (cents) => formatMoney(cents / 100, item.moneda);
+  // "Regalos (Navidad)" si la excepción del mes tiene motivo
+  const nombre = item.motivo ? `${item.categoria} (${item.motivo})` : item.categoria;
 
   let className = 'text-gray-500';
   let texto;
   if (esteCents === 0) {
-    texto = `Presupuesto de ${item.categoria}: llevas ${money(gastadoCents)} de ${money(importeCents)} este mes.`;
+    texto = `Presupuesto de ${nombre}: llevas ${money(gastadoCents)} de ${money(importeCents)} este mes.`;
   } else if (totalCents > importeCents) {
     className = 'text-red-600';
-    texto = `Con este gasto te pasarías ${money(totalCents - importeCents)} del presupuesto de ${item.categoria} (${money(totalCents)} de ${money(importeCents)}).`;
+    texto = `Con este gasto te pasarías ${money(totalCents - importeCents)} del presupuesto de ${nombre} (${money(totalCents)} de ${money(importeCents)}).`;
   } else if (pct >= UMBRAL_AVISO) {
     className = 'text-yellow-600';
-    texto = `Con este gasto llegarías al ${pct} % del presupuesto de ${item.categoria} (${money(totalCents)} de ${money(importeCents)}).`;
+    texto = `Con este gasto llegarías al ${pct} % del presupuesto de ${nombre} (${money(totalCents)} de ${money(importeCents)}).`;
   } else {
-    texto = `Presupuesto de ${item.categoria}: con este gasto llevarías ${money(totalCents)} de ${money(importeCents)} (${pct} %).`;
+    texto = `Presupuesto de ${nombre}: con este gasto llevarías ${money(totalCents)} de ${money(importeCents)} (${pct} %).`;
   }
 
   return (

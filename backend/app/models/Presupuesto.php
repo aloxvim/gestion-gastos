@@ -21,6 +21,7 @@ class Presupuesto
 {
     // Límite razonable para que DECIMAL(15,2) nunca se desborde
     public const IMPORTE_MAX = 999999999.99;
+    public const MAX_MOTIVO = 50;
 
     private $db;
 
@@ -36,7 +37,7 @@ class Presupuesto
     public function listar($idUsuario)
     {
         $filas = $this->db->fetchAll(
-            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes
+            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.motivo
              FROM presupuestos p
              INNER JOIN categorias cat ON cat.id = p.id_categoria
              WHERE p.id_usuario = :u
@@ -59,7 +60,7 @@ class Presupuesto
         }
 
         $filas = $this->db->fetchAll(
-            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes
+            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.motivo
              FROM presupuestos p
              INNER JOIN categorias cat ON cat.id = p.id_categoria
              WHERE p.id_usuario = :u AND (p.mes IS NULL OR p.mes = :mes)",
@@ -91,6 +92,7 @@ class Presupuesto
                 'categoria' => $f['categoria'],
                 'moneda' => $f['moneda'],
                 'es_excepcion' => $f['mes'] !== null,
+                'motivo' => $f['motivo'],
                 'importe' => round($limite / 100, 2),
                 'gastado' => round($usado / 100, 2),
                 'restante' => round(($limite - $usado) / 100, 2),
@@ -155,6 +157,8 @@ class Presupuesto
         }
 
         $importe = $this->validarImporte($data['importe'] ?? null);
+        // El motivo solo tiene sentido en un presupuesto de un mes concreto
+        $motivo = $mes !== null ? $this->validarMotivo($data['motivo'] ?? null) : null;
 
         $existe = $this->db->fetchOne(
             "SELECT id FROM presupuestos
@@ -173,25 +177,31 @@ class Presupuesto
             'moneda' => $moneda,
             'importe' => $importe,
             'mes' => $mes,
+            'motivo' => $motivo,
         ]);
 
         return $this->buscar($idUsuario, $id);
     }
 
     /**
-     * Solo se cambia el importe. Para otra categoría, moneda o mes se borra y
-     * se crea otro.
+     * Solo se cambian el importe y, en los de un mes, el motivo. Para otra
+     * categoría, moneda o mes se borra y se crea otro.
      */
-    public function actualizarImporte($idUsuario, $id, $importe)
+    public function actualizar($idUsuario, $id, $data)
     {
         $presupuesto = $this->buscar($idUsuario, $id);
         if (!$presupuesto) {
             throw new Exception("Presupuesto no encontrado");
         }
 
+        $cambios = ['importe' => $this->validarImporte($data['importe'] ?? null)];
+        if ($presupuesto['mes'] !== null && array_key_exists('motivo', $data)) {
+            $cambios['motivo'] = $this->validarMotivo($data['motivo']);
+        }
+
         $this->db->update(
             'presupuestos',
-            ['importe' => $this->validarImporte($importe)],
+            $cambios,
             'id = :id AND id_usuario = :u',
             ['id' => $id, 'u' => $idUsuario]
         );
@@ -214,7 +224,7 @@ class Presupuesto
     public function buscar($idUsuario, $id)
     {
         $fila = $this->db->fetchOne(
-            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes
+            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.motivo
              FROM presupuestos p
              INNER JOIN categorias cat ON cat.id = p.id_categoria
              WHERE p.id = :id AND p.id_usuario = :u",
@@ -293,6 +303,21 @@ class Presupuesto
         return $importe;
     }
 
+    /**
+     * Texto corto opcional ("Navidad"). Vacío = sin motivo.
+     */
+    private function validarMotivo($motivo)
+    {
+        $motivo = sanitize((string) ($motivo ?? ''));
+        if ($motivo === '') {
+            return null;
+        }
+        if (mb_strlen($motivo) > self::MAX_MOTIVO) {
+            throw new Exception("El motivo no puede tener más de " . self::MAX_MOTIVO . " caracteres");
+        }
+        return $motivo;
+    }
+
     private function formatear($f)
     {
         return [
@@ -302,6 +327,7 @@ class Presupuesto
             'moneda' => $f['moneda'],
             'importe' => (float) $f['importe'],
             'mes' => $f['mes'],
+            'motivo' => $f['motivo'],
             'mes_nombre' => $f['mes'] !== null ? ResumenMensual::nombreMes($f['mes']) : null,
         ];
     }

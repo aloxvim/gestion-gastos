@@ -21,6 +21,7 @@ export const BudgetProgress = ({ item, progresoMes = null, compact = false }) =>
       <div className="flex items-center justify-between gap-3 text-sm">
         <span className="min-w-0 truncate text-gray-900 font-medium">
           {item.categoria}
+          {item.motivo && <span className="font-normal text-gray-600"> · {item.motivo}</span>}
           {item.es_excepcion && (
             <span className="ml-2 text-xs font-normal text-purple-600">solo este mes</span>
           )}

@@ -49,7 +49,7 @@ class BudgetController
     }
 
     /**
-     * POST /budgets  { id_categoria, importe, moneda, mes (AAAA-MM o null = todos los meses) }
+     * POST /budgets  { id_categoria, importe, moneda, mes (AAAA-MM o null = todos los meses), motivo (opcional, solo con mes) }
      */
     public function create($userId)
     {
@@ -67,13 +67,13 @@ class BudgetController
     }
 
     /**
-     * PUT /budgets/:id  { importe }
+     * PUT /budgets/:id  { importe, motivo (solo en los de un mes) }
      */
     public function update($userId, $id)
     {
         try {
             $data = json_decode(file_get_contents('php://input'), true) ?? [];
-            $presupuesto = $this->presupuestoModel->actualizarImporte($userId, (int) $id, $data['importe'] ?? null);
+            $presupuesto = $this->presupuestoModel->actualizar($userId, (int) $id, $data);
 
             logAction($userId, "ha cambiado el presupuesto de «{$presupuesto['categoria']}»");
 
@@ -100,12 +100,18 @@ class BudgetController
     }
 
     /**
-     * Si falta la tabla, avisa de que hay que aplicar la migración
+     * Si falta la tabla o la columna motivo, avisa de qué migración aplicar
      */
     private function handleError(\Exception $e)
     {
-        if (!Database::getInstance()->tableExists('presupuestos')) {
+        $db = Database::getInstance();
+        if (!$db->tableExists('presupuestos')) {
             jsonError("Falta actualizar la base de datos: aplica la migración 005_presupuestos.sql", 500);
+        }
+        try {
+            $db->getConnection()->query("SELECT motivo FROM presupuestos LIMIT 1");
+        } catch (\PDOException $pe) {
+            jsonError("Falta actualizar la base de datos: aplica la migración 006_motivo_presupuesto.sql", 500);
         }
 
         jsonError($e->getMessage(), 400);

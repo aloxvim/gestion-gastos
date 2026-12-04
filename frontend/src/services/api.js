@@ -146,7 +146,7 @@ export const summaryAPI = {
 export const budgetsAPI = {
   get: (mes) => api.get('/budgets', { params: mes ? { mes } : {} }),
   create: (data) => api.post('/budgets', data),
-  update: (id, importe) => api.put(`/budgets/${id}`, { importe }),
+  update: (id, data) => api.put(`/budgets/${id}`, data),
   delete: (id) => api.delete(`/budgets/${id}`),
 };
 

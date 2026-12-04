@@ -26,7 +26,8 @@ const currentMonth = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
-const EMPTY_FORM = { id_categoria: '', importe: '', moneda: '', repetir: 'siempre', mes: '' };
+const EMPTY_FORM = { id_categoria: '', importe: '', moneda: '', repetir: 'siempre', mes: '', motivo: '' };
+const MAX_MOTIVO = 50;
 
 // Crear (todos los campos) o editar (solo el importe)
 const BudgetModal = ({ isOpen, onClose, onSaved, editing, categories, monedas, mesActual }) => {
@@ -38,7 +39,7 @@ const BudgetModal = ({ isOpen, onClose, onSaved, editing, categories, monedas, m
   useEffect(() => {
     if (!isOpen) return;
     setForm(editing
-      ? { ...EMPTY_FORM, importe: String(editing.importe) }
+      ? { ...EMPTY_FORM, importe: String(editing.importe), motivo: editing.motivo || '' }
       : { ...EMPTY_FORM, moneda: monedas[0] || 'EUR', mes: mesActual });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editing]);
@@ -50,12 +51,16 @@ const BudgetModal = ({ isOpen, onClose, onSaved, editing, categories, monedas, m
     setSaving(true);
     try {
       const response = editing
-        ? await budgetsAPI.update(editing.id, form.importe)
+        ? await budgetsAPI.update(editing.id, {
+          importe: form.importe,
+          ...(editing.mes ? { motivo: form.motivo } : {}),
+        })
         : await budgetsAPI.create({
           id_categoria: Number(form.id_categoria),
           importe: form.importe,
           moneda: form.moneda,
           mes: form.repetir === 'mes' ? form.mes : null,
+          motivo: form.repetir === 'mes' ? form.motivo : null,
         });
       toast.success(response.data.message);
       onSaved();
@@ -67,6 +72,17 @@ const BudgetModal = ({ isOpen, onClose, onSaved, editing, categories, monedas, m
     }
   };
 
+  // Solo en los presupuestos de un mes concreto
+  const motivoInput = (
+    <Input
+      label="Motivo (opcional)"
+      value={form.motivo}
+      onChange={set('motivo')}
+      maxLength={MAX_MOTIVO}
+      placeholder="Por ejemplo: Navidad, Campaña de verano…"
+    />
+  );
+
   return (
     <Modal
       isOpen={isOpen}
@@ -76,10 +92,13 @@ const BudgetModal = ({ isOpen, onClose, onSaved, editing, categories, monedas, m
     >
       <form onSubmit={submit} className="space-y-4">
         {editing ? (
-          <p className="text-sm text-gray-600">
-            {editing.mes ? `Solo para ${editing.mes_nombre}.` : 'Para todos los meses.'}
-            {' '}Para cambiar la categoría o los meses, bórralo y crea otro.
-          </p>
+          <>
+            <p className="text-sm text-gray-600">
+              {editing.mes ? `Solo para ${editing.mes_nombre}.` : 'Para todos los meses.'}
+              {' '}Para cambiar la categoría o los meses, bórralo y crea otro.
+            </p>
+            {editing.mes && motivoInput}
+          </>
         ) : (
           <>
             <Select
@@ -134,6 +153,8 @@ const BudgetModal = ({ isOpen, onClose, onSaved, editing, categories, monedas, m
               )}
             </fieldset>
 
+            {form.repetir === 'mes' && motivoInput}
+
             {monedas.length > 1 && (
               <Select
                 label="Moneda"
@@ -185,7 +206,12 @@ const BudgetList = ({ title, icon: Icon, items, empty, onEdit, onDelete }) => (
           <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
             <span className="min-w-0">
               <span className="block truncate text-gray-900 font-medium">{p.categoria}</span>
-              {p.mes_nombre && <span className="block text-xs text-gray-500 capitalize">{p.mes_nombre}</span>}
+              {p.mes_nombre && (
+                <span className="block text-xs text-gray-500">
+                  <span className="capitalize">{p.mes_nombre}</span>
+                  {p.motivo && <> · {p.motivo}</>}
+                </span>
+              )}
             </span>
             <span className="flex items-center gap-1 flex-shrink-0">
               <span className="font-semibold text-gray-900 mr-2">{formatMoney(p.importe, p.moneda)}</span>

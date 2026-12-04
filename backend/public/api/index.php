@@ -30,6 +30,7 @@ use Controllers\AnalysisController;
 use Controllers\CategoryController;
 use Controllers\SummaryController;
 use Controllers\ChartsController;
+use Controllers\BudgetController;
 
 $router = new Router();
 
@@ -243,6 +244,31 @@ $router->get('/charts', function () {
     $userId = $GLOBALS['current_user']['id'];
     $controller = new ChartsController();
     $controller->get($userId);
+}, [AuthMiddleware::class]);
+
+// Presupuestos por categoría
+$router->get('/budgets', function () {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new BudgetController();
+    $controller->get($userId);
+}, [AuthMiddleware::class]);
+
+$router->post('/budgets', function () {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new BudgetController();
+    $controller->create($userId);
+}, [AuthMiddleware::class]);
+
+$router->put('/budgets/:id', function ($id) {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new BudgetController();
+    $controller->update($userId, $id);
+}, [AuthMiddleware::class]);
+
+$router->delete('/budgets/:id', function ($id) {
+    $userId = $GLOBALS['current_user']['id'];
+    $controller = new BudgetController();
+    $controller->delete($userId, $id);
 }, [AuthMiddleware::class]);
 
 // IA (Google Gemini): sugerir categorías para los movimientos que no tienen

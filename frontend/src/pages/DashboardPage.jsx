@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { accountsAPI, movementsAPI } from '../services/api';
+import { accountsAPI, movementsAPI, budgetsAPI } from '../services/api';
+import { BudgetProgress } from '../components/budgets/BudgetProgress';
+import { getBudgetPaceMarker } from '../utils/preferences';
 import { Card } from '../components/common/Card';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { Badge } from '../components/common/Badge';
@@ -13,7 +15,8 @@ import {
   Plus,
   ArrowRight,
   ArrowLeftRight,
-  Euro
+  Euro,
+  Target,
 } from 'lucide-react';
 import { formatMoney, formatDate, getTransferAccounts } from '../utils/formatters';
 import toast from 'react-hot-toast';
@@ -25,9 +28,15 @@ export const DashboardPage = () => {
   const [accounts, setAccounts] = useState([]);
   const [recentMovements, setRecentMovements] = useState([]);
   const [stats, setStats] = useState(null);
+  const [budgets, setBudgets] = useState(null);
+  const [showPace] = useState(getBudgetPaceMarker);
 
   useEffect(() => {
     loadData();
+    // Aparte: si falla (p. ej. sin la migración 005) el resto del inicio sigue igual
+    budgetsAPI.get()
+      .then((res) => setBudgets(res.data.data))
+      .catch(() => setBudgets(null));
   }, []);
 
   const loadData = async () => {
@@ -128,6 +137,50 @@ export const DashboardPage = () => {
           </div>
         </Card>
       </div>
+
+      {/* Presupuestos del mes en curso: los más gastados primero */}
+      {budgets && (
+        <Card>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-gray-900">Presupuestos de este mes</h2>
+            <Link to="/budgets" className="text-primary-600 hover:text-primary-700 text-sm font-medium flex items-center gap-1">
+              {budgets.presupuestos.length > 0 ? 'Ver todos' : 'Crear uno'}
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+          {budgets.estado.length === 0 ? (
+            <div className="flex items-center gap-3 text-sm text-gray-600">
+              <Target className="w-8 h-8 text-gray-400 flex-shrink-0" />
+              <p>
+                {budgets.presupuestos.length > 0
+                  ? 'Ningún presupuesto se aplica a este mes.'
+                  : 'Ponle un límite de gasto al mes a una categoría y aquí verás cuánto llevas.'}
+              </p>
+            </div>
+          ) : (
+            <>
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
+                {budgets.estado.slice(0, 4).map((item) => (
+                  <li key={item.id}>
+                    <BudgetProgress item={item} progresoMes={showPace ? budgets.progreso_mes : null} compact />
+                  </li>
+                ))}
+              </ul>
+              {showPace && (
+                <p className="text-xs text-gray-500 mt-4">
+                  <span className="inline-block w-1 h-3 rounded-full bg-blue-600 align-middle mr-1" aria-hidden="true" />
+                  Marca azul: hoy (ha pasado el {budgets.progreso_mes} % del mes)
+                </p>
+              )}
+              {budgets.estado.length > 4 && (
+                <p className="text-xs text-gray-500 mt-4">
+                  Y {budgets.estado.length - 4} más en <Link to="/budgets" className="text-primary-600 hover:text-primary-700">Presupuestos</Link>
+                </p>
+              )}
+            </>
+          )}
+        </Card>
+      )}
 
       {/* Accounts and Recent Movements */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

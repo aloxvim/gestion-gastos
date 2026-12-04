@@ -144,6 +144,8 @@ class Categoria
                 'id_categoria = :origen',
                 ['origen' => $idOrigen]
             );
+            // Los presupuestos también pasan a la categoría de destino
+            (new Presupuesto())->moverCategoria($idOrigen, $idDestino);
             $this->db->delete('categorias', 'id = :id', ['id' => $idOrigen]);
             if ($propia) {
                 $pdo->commit();

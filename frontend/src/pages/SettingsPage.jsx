@@ -26,10 +26,17 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useTheme } from '../contexts/ThemeContext';
+import { getBudgetPaceMarker, setBudgetPaceMarker } from '../utils/preferences';
 
 // Appearance Tab (tema claro / oscuro / sistema)
 const AppearanceTab = () => {
   const { theme, setTheme } = useTheme();
+  const [paceMarker, setPaceMarker] = useState(getBudgetPaceMarker);
+
+  const togglePaceMarker = (e) => {
+    setPaceMarker(e.target.checked);
+    setBudgetPaceMarker(e.target.checked);
+  };
 
   const options = [
     { id: 'light', name: 'Claro', description: 'Fondo claro en toda la aplicación', icon: Sun },
@@ -38,6 +45,7 @@ const AppearanceTab = () => {
   ];
 
   return (
+    <>
     <Card>
       <h2 className="text-xl font-semibold text-gray-900 mb-1">Tema</h2>
       <p className="text-sm text-gray-600 mb-4">
@@ -66,6 +74,38 @@ const AppearanceTab = () => {
         })}
       </div>
     </Card>
+
+    <Card>
+      <h2 className="text-xl font-semibold text-gray-900 mb-1">Presupuestos</h2>
+      <label className="flex items-start gap-3 mt-3 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={paceMarker}
+          onChange={togglePaceMarker}
+          className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+        />
+        <span>
+          <span className="block font-medium text-gray-900">Marcar en qué punto del mes estás</span>
+          <span className="block text-sm text-gray-600 mt-1">
+            Añade una marca azul a cada barra de presupuesto en el día de hoy. Por ejemplo, el día 15 queda a la
+            mitad de la barra. Si lo gastado (la barra de color) pasa de la marca, vas más rápido de lo que da el
+            presupuesto para el mes entero, aunque todavía no te hayas pasado. Se guarda en este navegador.
+          </span>
+        </span>
+      </label>
+
+      {/* Ejemplo: día 15, 80 % gastado */}
+      <div className="mt-4 ml-7 max-w-sm" aria-hidden="true">
+        <p className="text-xs text-gray-500 mb-1">Ejemplo a mitad de mes, con el 80 % gastado:</p>
+        <div className="relative">
+          <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
+            <div className="h-full rounded-full bg-yellow-500" style={{ width: '80%' }} />
+          </div>
+          <div className="absolute -top-1 -bottom-1 w-1 -ml-0.5 rounded-full bg-blue-600" style={{ left: '50%' }} />
+        </div>
+      </div>
+    </Card>
+    </>
   );
 };
 

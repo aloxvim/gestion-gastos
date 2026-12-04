@@ -142,6 +142,14 @@ export const summaryAPI = {
   sendTest: (mes) => api.post('/summary/email/test', { mes }),
 };
 
+// Presupuestos por categoría (mes: AAAA-MM; sin mes = el actual)
+export const budgetsAPI = {
+  get: (mes) => api.get('/budgets', { params: mes ? { mes } : {} }),
+  create: (data) => api.post('/budgets', data),
+  update: (id, importe) => api.put(`/budgets/${id}`, { importe }),
+  delete: (id) => api.delete(`/budgets/${id}`),
+};
+
 // Gráficas de evolución
 export const chartsAPI = {
   get: (meses) => api.get('/charts', { params: { meses } }),

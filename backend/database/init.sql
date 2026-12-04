@@ -204,6 +204,24 @@ CREATE TABLE IF NOT EXISTS configuracion_ia (
     FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Presupuestos: gasto máximo al mes por categoría. mes NULL = todos los meses;
+-- 'AAAA-MM' = excepción solo para ese mes. Ver database/migrations/005_presupuestos.sql
+CREATE TABLE IF NOT EXISTS presupuestos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario INT NOT NULL,
+    id_categoria INT NOT NULL,
+    moneda VARCHAR(3) NOT NULL DEFAULT 'EUR',
+    importe DECIMAL(15, 2) NOT NULL,
+    mes CHAR(7) DEFAULT NULL,
+    mes_clave CHAR(7) AS (COALESCE(mes, '')) STORED,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE,
+    FOREIGN KEY (id_categoria) REFERENCES categorias(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_presupuesto (id_usuario, id_categoria, moneda, mes_clave),
+    INDEX idx_usuario_mes (id_usuario, mes)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Trigger para actualizar balance de cuenta al insertar movimiento
 DELIMITER //
 CREATE TRIGGER actualizar_balance_insertar

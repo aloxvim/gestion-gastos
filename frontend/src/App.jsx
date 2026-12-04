@@ -10,6 +10,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SuggestCategoriesPage } from './pages/SuggestCategoriesPage';
 import { SummaryPage } from './pages/SummaryPage';
 import { ChartsPage } from './pages/ChartsPage';
+import { BudgetsPage } from './pages/BudgetsPage';
 import { AdminPage } from './pages/AdminPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -43,6 +44,7 @@ function App() {
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="accounts" element={<AccountsPage />} />
         <Route path="movements" element={<MovementsPage />} />
+        <Route path="budgets" element={<BudgetsPage />} />
         <Route path="summary" element={<SummaryPage />} />
         <Route path="charts" element={<ChartsPage />} />
         <Route path="suggest-categories" element={<SuggestCategoriesPage />} />

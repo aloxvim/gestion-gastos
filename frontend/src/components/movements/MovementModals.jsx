@@ -7,6 +7,7 @@ import { Select } from '../common/Select';
 import { Paperclip, Upload, X } from 'lucide-react';
 import { movementsAPI, openAttachment } from '../../services/api';
 import toast from 'react-hot-toast';
+import { BudgetHint } from '../budgets/BudgetHint';
 
 // Tamaño máximo de un backup a importar. Debe coincidir con upload_max_filesize
 // (backend/apache-config.conf) y no superar client_max_body_size (frontend/nginx.conf).
@@ -117,11 +118,10 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, categories
 
       if (isEdit) {
         await movementsAPI.update(movement.id, formDataToSend);
-        toast.success('Movimiento actualizado');
       } else {
         await movementsAPI.create(formDataToSend);
-        toast.success('Movimiento creado');
       }
+      toast.success(isEdit ? 'Movimiento actualizado' : 'Movimiento creado');
       onSuccess();
     } catch (error) {
       const message = error.response?.data?.message || 'Error al guardar';
@@ -275,6 +275,18 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, categories
           onChange={(e) => setFormData({ ...formData, cantidad: e.target.value })}
           placeholder="0.00"
           required
+        />
+
+        {/* Cómo quedaría el presupuesto de la categoría con este gasto */}
+        <BudgetHint
+          isOpen={isOpen}
+          tipo={formData.tipo}
+          idCategoria={formData.id_categoria}
+          cantidad={formData.cantidad}
+          fecha={formData.fecha_movimiento}
+          account={accounts.find((acc) => String(acc.id) === String(formData.id_cuenta))}
+          accounts={accounts}
+          movement={movement}
         />
 
         <Input

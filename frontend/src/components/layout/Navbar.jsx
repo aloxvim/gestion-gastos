@@ -14,6 +14,7 @@ import {
   BarChart3,
   ChevronDown,
   LineChart as LineChartIcon,
+  Target,
 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 
@@ -28,6 +29,7 @@ const MAIN_LINKS = [
 const REPORT_LINKS = [
   { name: 'Resumen mensual', href: '/summary', icon: CalendarDays },
   { name: 'Gráficas', href: '/charts', icon: LineChartIcon },
+  { name: 'Presupuestos', href: '/budgets', icon: Target },
 ];
 
 const ROLE_LABELS = {

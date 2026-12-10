@@ -9,7 +9,11 @@ use Exception;
  * Presupuestos: cuánto quiere gastar un usuario como mucho al mes en una
  * categoría.
  *
- * - Fijo (mes = NULL): vale para todos los meses.
+ * - Fijo (mes = NULL): vale todos los meses desde `desde`. Cambiarle el
+ *   importe en un mes posterior guarda una versión nueva desde ese mes, así
+ *   los meses anteriores conservan el importe que tenían (migración 007).
+ *   Las versiones de un fijo comparten categoría y moneda; en cada mes vale
+ *   la de `desde` más reciente que no sea posterior a ese mes.
  * - Excepción (mes = 'AAAA-MM'): solo ese mes; sustituye al fijo de la misma
  *   categoría y moneda.
  *
@@ -31,19 +35,39 @@ class Presupuesto
     }
 
     /**
-     * Todos los presupuestos del usuario (fijos y excepciones), con el nombre
-     * de la categoría
+     * Presupuestos del usuario con el nombre de la categoría: las excepciones y,
+     * de cada fijo, solo su versión más reciente. Con $todasLasVersiones (para
+     * la copia de seguridad) devuelve también las versiones anteriores.
      */
-    public function listar($idUsuario)
+    public function listar($idUsuario, $todasLasVersiones = false)
     {
         $filas = $this->db->fetchAll(
-            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.motivo
+            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.desde, p.motivo
              FROM presupuestos p
              INNER JOIN categorias cat ON cat.id = p.id_categoria
              WHERE p.id_usuario = :u
-             ORDER BY p.mes IS NOT NULL, p.mes DESC, cat.nombre, p.moneda",
+             ORDER BY p.mes IS NOT NULL, p.mes DESC, cat.nombre, p.moneda, p.desde",
             ['u' => $idUsuario]
         );
+
+        if (!$todasLasVersiones) {
+            // Fijos: quedarse con la versión de `desde` más reciente de cada serie
+            $ultima = [];
+            foreach ($filas as $i => $f) {
+                if ($f['mes'] !== null) {
+                    continue;
+                }
+                $clave = $f['id_categoria'] . '|' . $f['moneda'];
+                if (!isset($ultima[$clave]) || (string) $f['desde'] > (string) $filas[$ultima[$clave]]['desde']) {
+                    $ultima[$clave] = $i;
+                }
+            }
+            $filas = array_values(array_filter(
+                $filas,
+                fn($f, $i) => $f['mes'] !== null || in_array($i, $ultima, true),
+                ARRAY_FILTER_USE_BOTH
+            ));
+        }
 
         return array_map(fn($f) => $this->formatear($f), $filas);
     }
@@ -60,18 +84,23 @@ class Presupuesto
         }
 
         $filas = $this->db->fetchAll(
-            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.motivo
+            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.desde, p.motivo
              FROM presupuestos p
              INNER JOIN categorias cat ON cat.id = p.id_categoria
-             WHERE p.id_usuario = :u AND (p.mes IS NULL OR p.mes = :mes)",
-            ['u' => $idUsuario, 'mes' => $mes]
+             WHERE p.id_usuario = :u
+               AND (p.mes = :mes OR (p.mes IS NULL AND (p.desde IS NULL OR p.desde <= :mes2)))",
+            ['u' => $idUsuario, 'mes' => $mes, 'mes2' => $mes]
         );
 
-        // Una por categoría y moneda; la excepción del mes gana al fijo
+        // Una por categoría y moneda: la excepción del mes gana al fijo, y entre
+        // las versiones de un fijo, la de `desde` más reciente
         $aplican = [];
         foreach ($filas as $f) {
             $clave = $f['id_categoria'] . '|' . $f['moneda'];
-            if (!isset($aplican[$clave]) || $f['mes'] !== null) {
+            $actual = $aplican[$clave] ?? null;
+            if ($actual === null
+                || ($f['mes'] !== null && $actual['mes'] === null)
+                || ($f['mes'] === null && $actual['mes'] === null && (string) $f['desde'] > (string) $actual['desde'])) {
                 $aplican[$clave] = $f;
             }
         }
@@ -135,7 +164,12 @@ class Presupuesto
         return $monedas ?: ['EUR'];
     }
 
-    public function crear($idUsuario, $data)
+    /**
+     * Crea un presupuesto. Un fijo nuevo vale desde el mes actual. Al importar
+     * una copia ($importando) se respeta su `desde` (o ninguno, en copias
+     * anteriores a la migración 007) y se admiten varias versiones de un fijo.
+     */
+    public function crear($idUsuario, $data, $importando = false)
     {
         $idCategoria = (int) ($data['id_categoria'] ?? 0);
         $categoria = (new Categoria())->findById($idCategoria);
@@ -160,11 +194,25 @@ class Presupuesto
         // El motivo solo tiene sentido en un presupuesto de un mes concreto
         $motivo = $mes !== null ? $this->validarMotivo($data['motivo'] ?? null) : null;
 
-        $existe = $this->db->fetchOne(
-            "SELECT id FROM presupuestos
-             WHERE id_usuario = :u AND id_categoria = :c AND moneda = :m AND mes_clave = :mes",
-            ['u' => $idUsuario, 'c' => $idCategoria, 'm' => $moneda, 'mes' => $mes ?? '']
-        );
+        $desde = null;
+        if ($mes === null) {
+            $desde = $importando ? ($data['desde'] ?? null) : date('Y-m');
+            if ($desde !== null && !ResumenMensual::esMesValido($desde)) {
+                throw new Exception("El mes de inicio no es válido (formato AAAA-MM)");
+            }
+        }
+
+        if ($mes === null && !$importando) {
+            // Desde la web, un solo fijo por categoría y moneda (con sus versiones)
+            $existe = $this->ultimaVersionFijo($idUsuario, $idCategoria, $moneda);
+        } else {
+            $existe = $this->db->fetchOne(
+                "SELECT id FROM presupuestos
+                 WHERE id_usuario = :u AND id_categoria = :c AND moneda = :m AND mes_clave = :clave",
+                ['u' => $idUsuario, 'c' => $idCategoria, 'm' => $moneda,
+                 'clave' => $mes ?? ('desde-' . ($desde ?? ''))]
+            );
+        }
         if ($existe) {
             throw new Exception($mes === null
                 ? "Ya tienes un presupuesto fijo para «{$categoria['nombre']}». Edítalo para cambiar el importe"
@@ -177,6 +225,7 @@ class Presupuesto
             'moneda' => $moneda,
             'importe' => $importe,
             'mes' => $mes,
+            'desde' => $desde,
             'motivo' => $motivo,
         ]);
 
@@ -186,12 +235,41 @@ class Presupuesto
     /**
      * Solo se cambian el importe y, en los de un mes, el motivo. Para otra
      * categoría, moneda o mes se borra y se crea otro.
+     *
+     * En un fijo, si su versión vigente empezó antes de este mes, el importe
+     * nuevo se guarda como versión nueva desde este mes: los meses anteriores
+     * conservan el que tenían.
      */
     public function actualizar($idUsuario, $id, $data)
     {
         $presupuesto = $this->buscar($idUsuario, $id);
         if (!$presupuesto) {
             throw new Exception("Presupuesto no encontrado");
+        }
+
+        if ($presupuesto['mes'] === null) {
+            $importe = $this->validarImporte($data['importe'] ?? null);
+            $vigente = $this->ultimaVersionFijo($idUsuario, $presupuesto['id_categoria'], $presupuesto['moneda']);
+            $mesActual = date('Y-m');
+
+            if ((float) $vigente['importe'] === (float) $importe) {
+                return $this->buscar($idUsuario, $vigente['id']);
+            }
+            if ($vigente['desde'] !== null && $vigente['desde'] >= $mesActual) {
+                $this->db->update('presupuestos', ['importe' => $importe], 'id = :id AND id_usuario = :u',
+                    ['id' => $vigente['id'], 'u' => $idUsuario]);
+                return $this->buscar($idUsuario, $vigente['id']);
+            }
+
+            $nuevaId = $this->db->insert('presupuestos', [
+                'id_usuario' => $idUsuario,
+                'id_categoria' => $presupuesto['id_categoria'],
+                'moneda' => $presupuesto['moneda'],
+                'importe' => $importe,
+                'mes' => null,
+                'desde' => $mesActual,
+            ]);
+            return $this->buscar($idUsuario, $nuevaId);
         }
 
         $cambios = ['importe' => $this->validarImporte($data['importe'] ?? null)];
@@ -216,15 +294,38 @@ class Presupuesto
             throw new Exception("Presupuesto no encontrado");
         }
 
-        $this->db->delete('presupuestos', 'id = :id AND id_usuario = :u', ['id' => $id, 'u' => $idUsuario]);
+        if ($presupuesto['mes'] === null) {
+            // Un fijo se borra entero: todas sus versiones
+            $this->db->delete(
+                'presupuestos',
+                'id_usuario = :u AND id_categoria = :c AND moneda = :m AND mes IS NULL',
+                ['u' => $idUsuario, 'c' => $presupuesto['id_categoria'], 'm' => $presupuesto['moneda']]
+            );
+        } else {
+            $this->db->delete('presupuestos', 'id = :id AND id_usuario = :u', ['id' => $id, 'u' => $idUsuario]);
+        }
 
         return $presupuesto;
+    }
+
+    /**
+     * Versión más reciente (por `desde`) del fijo de esa categoría y moneda, o null
+     */
+    private function ultimaVersionFijo($idUsuario, $idCategoria, $moneda)
+    {
+        return $this->db->fetchOne(
+            "SELECT id, importe, desde FROM presupuestos
+             WHERE id_usuario = :u AND id_categoria = :c AND moneda = :m AND mes IS NULL
+             ORDER BY desde IS NULL, desde DESC
+             LIMIT 1",
+            ['u' => $idUsuario, 'c' => $idCategoria, 'm' => $moneda]
+        ) ?: null;
     }
 
     public function buscar($idUsuario, $id)
     {
         $fila = $this->db->fetchOne(
-            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.motivo
+            "SELECT p.id, p.id_categoria, cat.nombre AS categoria, p.moneda, p.importe, p.mes, p.desde, p.motivo
              FROM presupuestos p
              INNER JOIN categorias cat ON cat.id = p.id_categoria
              WHERE p.id = :id AND p.id_usuario = :u",
@@ -328,6 +429,8 @@ class Presupuesto
             'importe' => (float) $f['importe'],
             'mes' => $f['mes'],
             'motivo' => $f['motivo'],
+            'desde' => $f['desde'] ?? null,
+            'desde_nombre' => !empty($f['desde']) ? ResumenMensual::nombreMes($f['desde']) : null,
             'mes_nombre' => $f['mes'] !== null ? ResumenMensual::nombreMes($f['mes']) : null,
         ];
     }

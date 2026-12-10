@@ -213,9 +213,12 @@ CREATE TABLE IF NOT EXISTS presupuestos (
     moneda VARCHAR(3) NOT NULL DEFAULT 'EUR',
     importe DECIMAL(15, 2) NOT NULL,
     mes CHAR(7) DEFAULT NULL,
+    -- Solo en los fijos: mes desde el que vale esta versión (cambiar el importe
+    -- crea una versión nueva). Ver migrations/007_presupuesto_desde.sql
+    desde CHAR(7) DEFAULT NULL,
     -- Texto opcional que explica una excepción ("Navidad"). Ver migrations/006_motivo_presupuesto.sql
     motivo VARCHAR(50) DEFAULT NULL,
-    mes_clave CHAR(7) AS (COALESCE(mes, '')) STORED,
+    mes_clave CHAR(13) AS (COALESCE(mes, CONCAT('desde-', COALESCE(desde, '')))) STORED,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE,

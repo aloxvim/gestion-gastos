@@ -94,7 +94,9 @@ const BudgetModal = ({ isOpen, onClose, onSaved, editing, categories, monedas, m
         {editing ? (
           <>
             <p className="text-sm text-gray-600">
-              {editing.mes ? `Solo para ${editing.mes_nombre}.` : 'Para todos los meses.'}
+              {editing.mes
+                ? `Solo para ${editing.mes_nombre}.`
+                : 'Para todos los meses. El importe nuevo vale desde este mes; los meses anteriores conservan el que tenían.'}
               {' '}Para cambiar la categoría o los meses, bórralo y crea otro.
             </p>
             {editing.mes && motivoInput}
@@ -211,6 +213,9 @@ const BudgetList = ({ title, icon: Icon, items, empty, onEdit, onDelete }) => (
                   <span className="capitalize">{p.mes_nombre}</span>
                   {p.motivo && <> · {p.motivo}</>}
                 </span>
+              )}
+              {!p.mes && p.desde_nombre && (
+                <span className="block text-xs text-gray-500">Desde {p.desde_nombre}</span>
               )}
             </span>
             <span className="flex items-center gap-1 flex-shrink-0">
@@ -421,7 +426,9 @@ export const BudgetsPage = () => {
         onConfirm={confirmDelete}
         title="Eliminar presupuesto"
         message={deleting
-          ? `¿Eliminar el presupuesto de «${deleting.categoria}»${deleting.mes_nombre ? ` de ${deleting.mes_nombre}` : ''}? Tus movimientos no cambian.`
+          ? (deleting.mes
+            ? `¿Eliminar el presupuesto de «${deleting.categoria}» de ${deleting.mes_nombre}? Tus movimientos no cambian.`
+            : `¿Eliminar el presupuesto de «${deleting.categoria}»? Desaparece de todos los meses, también de los pasados. Tus movimientos no cambian.`)
           : ''}
         confirmText="Eliminar"
       />

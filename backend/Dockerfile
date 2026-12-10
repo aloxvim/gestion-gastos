@@ -48,6 +48,12 @@ RUN mkdir -p uploads/profiles uploads/movements && \
 # Establecer zona horaria de PHP
 RUN echo "date.timezone = Europe/Madrid" > /usr/local/etc/php/conf.d/timezone.ini
 
+# No anunciar versiones: sin X-Powered-By de PHP, y Apache solo dice "Apache"
+# (sin versión ni sistema) en la cabecera Server y en sus páginas de error
+RUN echo "expose_php = Off" > /usr/local/etc/php/conf.d/seguridad.ini \
+    && printf 'ServerTokens Prod\nServerSignature Off\n' > /etc/apache2/conf-available/zz-seguridad.conf \
+    && a2enconf zz-seguridad
+
 EXPOSE 80
 
 # ./uploads se monta desde el host y tapa la carpeta preparada arriba. Si no existía,

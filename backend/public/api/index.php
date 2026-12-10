@@ -7,6 +7,19 @@ ob_start();
 
 require_once '../../config/config.php';
 
+// Errores que ningún controlador captura (los controladores capturan
+// \Exception, pero no \Error). El caso típico es un TypeError al recibir una
+// lista donde se esperaba un texto (p. ej. {"nombre": ["a"]}): sin esto, PHP
+// responde 500 con el cuerpo vacío. Es un dato mal enviado, así que 400.
+set_exception_handler(function (\Throwable $e) {
+    error_log('Error no capturado: ' . get_class($e) . ': ' . $e->getMessage()
+        . ' en ' . $e->getFile() . ':' . $e->getLine());
+    if ($e instanceof \TypeError || $e instanceof \ValueError) {
+        jsonError('Los datos enviados no son válidos', 400);
+    }
+    jsonError('Error interno del servidor', 500);
+});
+
 // Eliminar prefijo /api de la URI
 $_SERVER['REQUEST_URI'] = preg_replace('#^/api#', '', $_SERVER['REQUEST_URI']);
 

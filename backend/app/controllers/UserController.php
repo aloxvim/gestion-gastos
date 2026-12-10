@@ -312,6 +312,12 @@ class UserController
                 jsonError("Las confirmaciones deben ser exactamente 'ELIMINAR'", 400);
             }
 
+            // El propietario no se puede eliminar (Usuario::delete lo impide).
+            // Se comprueba aquí para no registrar un borrado que no va a ocurrir
+            if ($user['rol'] === 'propietario') {
+                jsonError("El propietario no puede eliminar su cuenta", 403);
+            }
+
             // Registrar el borrado ANTES de eliminar, para que logAction pueda capturar el nombre
             logAction($userId, "ha eliminado su cuenta");
 

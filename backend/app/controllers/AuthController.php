@@ -12,6 +12,9 @@ class AuthController
     // Fallos de contraseña permitidos por usuario e IP antes de bloquear un rato
     private const MAX_FALLOS_LOGIN = 10;
     private const BLOQUEO_LOGIN = 900; // 15 minutos
+    // Enlaces de recuperación de contraseña por correo y hora
+    private const MAX_SOLICITUDES_RESET = 3;
+    private const VENTANA_SOLICITUDES_RESET = 3600;
     // Fallos permitidos por cada código 2FA; al llegar se anula el código
     private const MAX_FALLOS_2FA = 5;
 
@@ -275,9 +278,19 @@ class AuthController
         try {
             $data = json_decode(file_get_contents('php://input'), true);
 
-            if (empty($data['correo_electronico'])) {
+            if (empty($data['correo_electronico']) || !is_string($data['correo_electronico'])) {
                 jsonError("El correo electrónico es obligatorio", 400);
             }
+
+            // Límite por correo, exista o no la cuenta (así no revela nada):
+            // evita que alguien llene de correos de recuperación el buzón de
+            // otro usuario o agote la cuota del SMTP
+            $claveIntentos = 'reset:' . mb_strtolower(trim($data['correo_electronico']));
+            $espera = tooManyAttempts($claveIntentos, self::MAX_SOLICITUDES_RESET);
+            if ($espera) {
+                jsonError("Has pedido demasiados enlaces de recuperación. Inténtalo de nuevo en " . ceil($espera / 60) . " minutos", 429);
+            }
+            registerFailedAttempt($claveIntentos, self::VENTANA_SOLICITUDES_RESET);
 
             // Buscar usuario por correo
             $user = $this->usuarioModel->findByEmail($data['correo_electronico']);

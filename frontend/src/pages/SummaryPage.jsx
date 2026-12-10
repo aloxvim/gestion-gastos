@@ -14,7 +14,7 @@ import {
   Mail,
   Send,
 } from 'lucide-react';
-import { formatMoney } from '../utils/formatters';
+import { formatMoney, capitalizeFirst } from '../utils/formatters';
 import toast from 'react-hot-toast';
 
 // Mes en formato AAAA-MM desplazado n meses (n negativo = hacia atrás)
@@ -197,10 +197,10 @@ export const SummaryPage = () => {
         </div>
       ) : (
         <>
-          <h2 className="text-xl font-semibold text-gray-900 capitalize">
-            {resumen.mes_nombre}
+          <h2 className="text-xl font-semibold text-gray-900">
+            {capitalizeFirst(resumen.mes_nombre)}
             {isCurrentOrFuture && (
-              <span className="ml-2 text-sm font-normal text-gray-500 normal-case">(mes en curso)</span>
+              <span className="ml-2 text-sm font-normal text-gray-500">(mes en curso)</span>
             )}
           </h2>
 

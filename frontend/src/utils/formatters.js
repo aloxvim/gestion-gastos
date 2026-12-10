@@ -27,3 +27,7 @@ export const getTransferAccounts = (movement) => {
     ? { from: own, to: other }
     : { from: other, to: own };
 };
+
+// "diciembre de 2026" -> "Diciembre de 2026". La clase CSS capitalize pondría
+// en mayúscula cada palabra ("Diciembre De 2026")
+export const capitalizeFirst = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);

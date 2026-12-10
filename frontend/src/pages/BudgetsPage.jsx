@@ -10,7 +10,7 @@ import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
 import { BudgetProgress } from '../components/budgets/BudgetProgress';
 import { Target, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Repeat, CalendarDays } from 'lucide-react';
-import { formatMoney } from '../utils/formatters';
+import { formatMoney, capitalizeFirst } from '../utils/formatters';
 import { getBudgetPaceMarker } from '../utils/preferences';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -210,7 +210,7 @@ const BudgetList = ({ title, icon: Icon, items, empty, onEdit, onDelete }) => (
               <span className="block truncate text-gray-900 font-medium">{p.categoria}</span>
               {p.mes_nombre && (
                 <span className="block text-xs text-gray-500">
-                  <span className="capitalize">{p.mes_nombre}</span>
+                  <span>{capitalizeFirst(p.mes_nombre)}</span>
                   {p.motivo && <> · {p.motivo}</>}
                 </span>
               )}
@@ -338,7 +338,7 @@ export const BudgetsPage = () => {
           <Card>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
               <h2 className="text-xl font-semibold text-gray-900">
-                <span className="capitalize">{data.mes_nombre}</span>
+                <span>{capitalizeFirst(data.mes_nombre)}</span>
                 {isCurrent && <span className="ml-2 text-sm font-normal text-gray-500">(mes en curso)</span>}
               </h2>
               <div className="flex items-center gap-2">

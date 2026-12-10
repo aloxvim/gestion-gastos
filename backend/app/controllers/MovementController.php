@@ -620,18 +620,18 @@ class MovementController
 
             // Se pasa el contenido sin guardarlo en una variable para que el modelo
             // pueda liberarlo tras decodificarlo (con backups grandes importa)
-            $result = $this->movimientoModel->importFromJSON($userId, file_get_contents($file['tmp_name']));
+            $result = $this->movimientoModel->importFromJSON(
+                $userId, file_get_contents($file['tmp_name']), $this->puedeCrearFaltantes()
+            );
 
-            if ($result['imported'] === 0 && !empty($result['errors'])) {
+            if ($result['imported'] === 0 && ($result['presupuestos_importados'] ?? 0) === 0 && !empty($result['errors'])) {
                 jsonError("No se pudo importar ningún movimiento", 400, $result['errors']);
             }
 
             logAction($userId, "ha importado {$result['imported']} movimientos");
+            $this->registrarCreadas($userId, $result['creadas'] ?? []);
 
-            jsonSuccess("Importación completada", [
-                'imported' => $result['imported'],
-                'errors' => $result['errors']
-            ]);
+            jsonSuccess("Importación completada", $result);
 
         } catch (\Exception $e) {
             jsonError($e->getMessage(), 400);
@@ -661,18 +661,16 @@ class MovementController
 
             $csvContent = file_get_contents($file['tmp_name']);
 
-            $result = $this->movimientoModel->importFromCSV($userId, $csvContent);
+            $result = $this->movimientoModel->importFromCSV($userId, $csvContent, $this->puedeCrearFaltantes());
 
             if ($result['imported'] === 0 && !empty($result['errors'])) {
                 jsonError("No se pudo importar ningún movimiento", 400, $result['errors']);
             }
 
             logAction($userId, "ha importado {$result['imported']} movimientos desde CSV");
+            $this->registrarCreadas($userId, $result['creadas'] ?? []);
 
-            jsonSuccess("Importación completada", [
-                'imported' => $result['imported'],
-                'errors' => $result['errors']
-            ]);
+            jsonSuccess("Importación completada", $result);
 
         } catch (\Exception $e) {
             jsonError($e->getMessage(), 400);
@@ -755,6 +753,27 @@ class MovementController
 
         } catch (\Exception $e) {
             jsonError($e->getMessage(), 400);
+        }
+    }
+
+    /**
+     * Al importar, las categorías y etiquetas de cuenta que no existan solo se
+     * crean si importa el propietario (son comunes a todos los usuarios) y no
+     * ha desmarcado la casilla (crear_faltantes = 0)
+     */
+    private function puedeCrearFaltantes()
+    {
+        return ($GLOBALS['current_user']['rol'] ?? null) === 'propietario'
+            && ($_POST['crear_faltantes'] ?? '1') !== '0';
+    }
+
+    private function registrarCreadas($userId, $creadas)
+    {
+        if (!empty($creadas['categorias'])) {
+            logAction($userId, "ha creado al importar las categorías: " . implode(', ', $creadas['categorias']));
+        }
+        if (!empty($creadas['etiquetas'])) {
+            logAction($userId, "ha creado al importar las etiquetas: " . implode(', ', $creadas['etiquetas']));
         }
     }
 }

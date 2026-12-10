@@ -647,28 +647,85 @@ class Movimiento
         }
     }
 
-    /**
-     * Busca por nombre la categoría de un movimiento importado y devuelve su id.
-     * Si no existe, el movimiento se importa sin categoría y se añade una
-     * advertencia (las categorías solo las crea el
-     * propietario, así que no se crean al importar).
-     */
-    private function categoriaImportada($nombre, &$cache, &$errors, $donde)
+    // Estado de una importación (JSON o CSV). Las categorías y las etiquetas de
+    // cuenta son comunes a todos los usuarios y solo las gestiona el
+    // propietario: si el backup trae alguna que aquí no existe, solo se crea
+    // cuando importa el propietario (y lo ha dejado marcado). Si no, lo que
+    // falta se importa sin ella y se avisa con la lista de nombres.
+    private $importCrear = false;
+    private $importCache = [];
+    private $importFaltantes = [];
+    private $importCreadas = [];
+
+    private function iniciarImportacion($crearFaltantes)
     {
-        $nombre = trim((string) $nombre);
-        $clave = mb_strtolower($nombre);
+        $this->importCrear = (bool) $crearFaltantes;
+        $this->importCache = ['categorias' => [], 'etiquetas' => []];
+        $this->importFaltantes = ['categorias' => [], 'etiquetas' => []];
+        $this->importCreadas = ['categorias' => [], 'etiquetas' => []];
+    }
 
-        if (!array_key_exists($clave, $cache)) {
-            $cache[$clave] = (new Categoria())->findByName($nombre) ?: false;
-        }
-        $categoria = $cache[$clave];
-
-        if (!$categoria) {
-            $errors[] = "{$donde} - Advertencia: la categoría '{$nombre}' no existe (importado sin categoría)";
+    /**
+     * Id de la categoría o etiqueta ($tipo: 'categorias' | 'etiquetas') con ese
+     * nombre (sin distinguir mayúsculas ni tildes), creándola si se puede.
+     * null si el nombre viene vacío o no existe y no se ha podido crear.
+     */
+    private function resolverImportado($tipo, $nombre)
+    {
+        $nombre = is_string($nombre) ? sanitize($nombre) : '';
+        if ($nombre === '') {
             return null;
         }
 
-        return (int) $categoria['id'];
+        $clave = mb_strtolower($nombre);
+        if (!array_key_exists($clave, $this->importCache[$tipo])) {
+            $modelo = $tipo === 'categorias' ? new Categoria() : new Etiqueta();
+            $fila = $modelo->findByName($nombre);
+            $id = $fila ? (int) $fila['id'] : null;
+
+            if ($id === null && $this->importCrear) {
+                $max = $tipo === 'categorias' ? Categoria::MAX_NOMBRE : Etiqueta::MAX_NOMBRE;
+                if (mb_strlen($nombre) <= $max) {
+                    try {
+                        $id = (int) $modelo->create($nombre);
+                        $this->importCreadas[$tipo][] = $nombre;
+                    } catch (Exception $e) {
+                        $id = null;
+                    }
+                }
+            }
+
+            if ($id === null) {
+                $this->importFaltantes[$tipo][$nombre] = true;
+            }
+            $this->importCache[$tipo][$clave] = $id;
+        }
+
+        return $this->importCache[$tipo][$clave];
+    }
+
+    /**
+     * Un aviso por tipo con los nombres que faltan (en vez de uno por movimiento)
+     */
+    private function avisosFaltantes()
+    {
+        $avisos = [];
+        // Si se podían crear y aun así faltan, es que el nombre no era válido
+        $categorias = implode(', ', array_keys($this->importFaltantes['categorias']));
+        $etiquetas = implode(', ', array_keys($this->importFaltantes['etiquetas']));
+        if ($categorias !== '') {
+            $avisos[] = ($this->importCrear
+                ? "No se han podido crear estas categorías (nombre vacío o de más de " . Categoria::MAX_NOMBRE . " caracteres): {$categorias}."
+                : "Estas categorías no existen aquí: {$categorias}. Pídele al propietario que las cree y asígnalas después.")
+                . " Sus movimientos se han importado sin categoría y sus presupuestos no se han importado.";
+        }
+        if ($etiquetas !== '') {
+            $avisos[] = ($this->importCrear
+                ? "No se han podido crear estas etiquetas (nombre de más de " . Etiqueta::MAX_NOMBRE . " caracteres): {$etiquetas}."
+                : "Estas etiquetas de cuenta no existen aquí: {$etiquetas}.")
+                . " Las cuentas se han creado sin etiqueta.";
+        }
+        return $avisos;
     }
 
     /**
@@ -725,8 +782,26 @@ class Movimiento
                 'color' => $cuenta['color'],
                 'descripcion' => $cuenta['descripcion'] ?? null,
                 'meta' => $cuenta['meta'] ?? null,
+                'etiqueta' => $cuenta['etiqueta_nombre'] ?? null, // por nombre, como las categorías
                 'balance_actual' => $cuenta['balance'] // Preservar balance
             ];
+        }
+
+        // Presupuestos (categoría por nombre). Sin la tabla (antes de la
+        // migración 005) simplemente no se exportan
+        $presupuestos = [];
+        if ($this->db->tableExists('presupuestos')) {
+            // Todas las versiones de cada fijo, para conservar los importes pasados
+            foreach ((new Presupuesto())->listar($idUsuario, true) as $p) {
+                $presupuestos[] = [
+                    'categoria' => $p['categoria'],
+                    'moneda' => $p['moneda'],
+                    'importe' => $p['importe'],
+                    'mes' => $p['mes'],
+                    'desde' => $p['desde'],
+                    'motivo' => $p['motivo'],
+                ];
+            }
         }
 
         // Cabecera del backup (todo salvo los movimientos, que van a continuación)
@@ -734,6 +809,7 @@ class Movimiento
         echo ',"fecha_exportacion":' . json_encode(date('Y-m-d H:i:s'));
         echo ',"usuario_id_original":' . json_encode($idUsuario); // Para verificar duplicados
         echo ',"cuentas":' . json_encode($cuentas, $jsonFlags);
+        echo ',"presupuestos":' . json_encode($presupuestos, $jsonFlags);
         echo ',"movimientos":[';
 
         // Mapear movimientos con nombre de cuenta en lugar de ID
@@ -793,8 +869,10 @@ class Movimiento
      * orden cronológico. Así la cuenta recorre los mismos saldos que la original
      * y ningún gasto se rechaza por "saldo insuficiente".
      */
-    public function importFromJSON($idUsuario, $jsonData)
+    public function importFromJSON($idUsuario, $jsonData, $crearFaltantes = false)
     {
+        $this->iniciarImportacion($crearFaltantes);
+
         $data = json_decode($jsonData, true);
         // Liberar el texto original: con adjuntos en Base64 puede ocupar decenas de MB
         unset($jsonData);
@@ -822,7 +900,6 @@ class Movimiento
         $cuentasExistentes = [];
         $balancesOriginales = []; // nombre_cuenta => balance_original
         $mapaTransferencias = []; // id_transferencia del backup => id_transferencia nuevo
-        $categoriasCache = []; // nombre de categoría => fila (o false si no existe)
         $imported = 0;
         $errors = [];
 
@@ -877,6 +954,7 @@ class Movimiento
                         'color' => $cuentaData['color'] ?? '#3B82F6',
                         'descripcion' => $cuentaData['descripcion'] ?? null,
                         'meta' => $cuentaData['meta'] ?? null,
+                        'id_etiqueta' => $this->resolverImportado('etiquetas', $cuentaData['etiqueta'] ?? null),
                         'balance' => $saldoBase
                     ]);
 
@@ -918,9 +996,7 @@ class Movimiento
                     $mapaTransferencias[$mov['id_transferencia']] ??= bin2hex(random_bytes(16));
                     $dataToInsert['id_transferencia'] = $mapaTransferencias[$mov['id_transferencia']];
                 } elseif (!empty($mov['categoria'])) {
-                    $dataToInsert['id_categoria'] = $this->categoriaImportada(
-                        $mov['categoria'], $categoriasCache, $errors, "Movimiento #" . ($index + 1)
-                    );
+                    $dataToInsert['id_categoria'] = $this->resolverImportado('categorias', $mov['categoria']);
                 }
 
                 // Procesar adjunto si existe en Base64
@@ -978,11 +1054,48 @@ class Movimiento
             }
         }
 
+        // PASO 4: Presupuestos (copias posteriores a la migración 005). Si ya
+        // existe uno igual (misma categoría, moneda y mes) se deja el existente
+        $presupuestosImportados = 0;
+        $presupuestosExistentes = 0;
+        $presupuestoModel = new Presupuesto();
+        foreach (($data['presupuestos'] ?? []) as $p) {
+            if (!is_array($p)) {
+                continue;
+            }
+            $idCategoria = $this->resolverImportado('categorias', $p['categoria'] ?? null);
+            if ($idCategoria === null) {
+                continue; // la categoría ya sale en el aviso de las que faltan
+            }
+            try {
+                $presupuestoModel->crear($idUsuario, [
+                    'id_categoria' => $idCategoria,
+                    'importe' => $p['importe'] ?? null,
+                    'moneda' => $p['moneda'] ?? 'EUR',
+                    'mes' => $p['mes'] ?? null,
+                    'desde' => $p['desde'] ?? null,
+                    'motivo' => $p['motivo'] ?? null,
+                ], true);
+                $presupuestosImportados++;
+            } catch (Exception $e) {
+                if (str_starts_with($e->getMessage(), 'Ya tienes')) {
+                    // Ya existe uno igual (misma categoría, moneda y mes o versión)
+                    $presupuestosExistentes++;
+                } else {
+                    $nombre = is_string($p['categoria'] ?? null) ? $p['categoria'] : '?';
+                    $errors[] = "Presupuesto de '{$nombre}': " . $e->getMessage();
+                }
+            }
+        }
+
         return [
             'imported' => $imported,
-            'errors' => $errors,
+            'errors' => array_merge($this->avisosFaltantes(), $errors),
             'cuentas_creadas' => $cuentasCreadas,
-            'cuentas_existentes' => $cuentasExistentes
+            'cuentas_existentes' => $cuentasExistentes,
+            'presupuestos_importados' => $presupuestosImportados,
+            'presupuestos_existentes' => $presupuestosExistentes,
+            'creadas' => $this->importCreadas,
         ];
     }
 
@@ -1040,8 +1153,10 @@ class Movimiento
     /**
      * Importa movimientos desde CSV
      */
-    public function importFromCSV($idUsuario, $csvContent)
+    public function importFromCSV($idUsuario, $csvContent, $crearFaltantes = false)
     {
+        $this->iniciarImportacion($crearFaltantes);
+
         $lines = explode("\n", trim($csvContent));
 
         // Saltar la primera línea (cabecera)
@@ -1054,7 +1169,6 @@ class Movimiento
         $imported = 0;
         $errors = [];
         $cuentaModel = new Cuenta();
-        $categoriasCache = [];
 
         foreach ($lines as $index => $line) {
             $line = trim($line);
@@ -1102,9 +1216,7 @@ class Movimiento
                     'cantidad' => $cantidad,
                     'notas' => $notas ?: null,
                     'fecha_movimiento' => $fecha,
-                    'id_categoria' => trim($categoriaNombre) !== ''
-                        ? $this->categoriaImportada($categoriaNombre, $categoriasCache, $errors, "Línea " . ($index + 2))
-                        : null,
+                    'id_categoria' => $this->resolverImportado('categorias', $categoriaNombre),
                 ]);
 
                 $imported++;
@@ -1115,7 +1227,8 @@ class Movimiento
 
         return [
             'imported' => $imported,
-            'errors' => $errors
+            'errors' => array_merge($this->avisosFaltantes(), $errors),
+            'creadas' => $this->importCreadas,
         ];
     }
 

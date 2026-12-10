@@ -8,6 +8,9 @@ use Exception;
 class Etiqueta {
     private $db;
     
+    // Igual que la columna etiquetas.nombre y la validación de TagController
+    public const MAX_NOMBRE = 100;
+
     public function __construct() {
         $this->db = Database::getInstance();
     }
@@ -48,6 +51,13 @@ class Etiqueta {
         return $this->db->fetchAll($sql);
     }
     
+    /**
+     * Búsqueda por nombre (la colación ignora mayúsculas y tildes). Se usa al importar.
+     */
+    public function findByName($nombre) {
+        return $this->db->fetchOne("SELECT * FROM etiquetas WHERE nombre = :nombre", ['nombre' => trim((string) $nombre)]);
+    }
+
     /**
      * Verifica si existe una etiqueta por nombre
      */

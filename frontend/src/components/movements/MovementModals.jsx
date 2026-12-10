@@ -7,6 +7,7 @@ import { Paperclip, Upload, X } from 'lucide-react';
 import { movementsAPI, openAttachment } from '../../services/api';
 import toast from 'react-hot-toast';
 import { BudgetHint } from '../budgets/BudgetHint';
+import { useAuth } from '../../contexts/AuthContext';
 
 // Tamaño máximo de un backup a importar. Debe coincidir con upload_max_filesize
 // (backend/apache-config.conf) y no superar client_max_body_size (frontend/nginx.conf).
@@ -420,6 +421,11 @@ export const MovementModal = ({ isOpen, onClose, onSuccess, accounts, categories
 // ImportModal Component
 // ============================================
 export const ImportModal = ({ isOpen, onClose, onSuccess }) => {
+  const { user } = useAuth();
+  // Las categorías y etiquetas son comunes a todos: solo el propietario puede
+  // crear al importar las que no existan
+  const isOwner = user?.rol === 'propietario';
+  const [crearFaltantes, setCrearFaltantes] = useState(true);
   const [loading, setLoading] = useState(false);
   const [file, setFile] = useState(null);
   const [fileType, setFileType] = useState('json');
@@ -457,6 +463,7 @@ export const ImportModal = ({ isOpen, onClose, onSuccess }) => {
     try {
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('crear_faltantes', isOwner && crearFaltantes ? '1' : '0');
 
       const onUploadProgress = (event) => {
         if (event.total) {
@@ -539,7 +546,7 @@ export const ImportModal = ({ isOpen, onClose, onSuccess }) => {
           </h4>
           <ul className="text-sm text-blue-800 space-y-1 list-disc list-inside">
             <li>Formato: JSON v2.0 con estructura completa</li>
-            <li>Incluye: Todas las cuentas y movimientos</li>
+            <li>Incluye: cuentas (con su etiqueta), movimientos (con su categoría) y presupuestos</li>
             <li>Adjuntos: Se restauran automáticamente</li>
             <li>Balance: Se recalcula automáticamente</li>
           </ul>
@@ -577,6 +584,28 @@ export const ImportModal = ({ isOpen, onClose, onSuccess }) => {
           </div>
         </div>
 
+        {/* Categorías y etiquetas que falten: solo el propietario las puede crear */}
+        {isOwner ? (
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={crearFaltantes}
+              onChange={(e) => setCrearFaltantes(e.target.checked)}
+              className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            />
+            <span>
+              <span className="block text-sm font-medium text-gray-900">Crear las categorías y etiquetas que no existan</span>
+              <span className="block text-xs text-gray-600 mt-0.5">
+                Si la copia usa alguna que aquí no está, se crea (son comunes a todos los usuarios). Desmárcalo para importar sin ellas.
+              </span>
+            </span>
+          </label>
+        ) : (
+          <p className="text-xs text-gray-500">
+            Si la copia usa categorías o etiquetas que aquí no existen, se importará sin ellas y te diremos cuáles faltan, para que se las pidas al propietario.
+          </p>
+        )}
+
         {/* Progreso: con backups grandes la subida y el procesado tardan */}
         {uploadProgress !== null && (
           <div>
@@ -612,6 +641,18 @@ export const ImportModal = ({ isOpen, onClose, onSuccess }) => {
                 )}
                 {result.cuentas_existentes && result.cuentas_existentes.length > 0 && (
                   <li>• <strong>{result.cuentas_existentes.length}</strong> cuentas existentes usadas: {result.cuentas_existentes.join(', ')}</li>
+                )}
+                {result.presupuestos_importados > 0 && (
+                  <li>• <strong>{result.presupuestos_importados}</strong> presupuestos importados</li>
+                )}
+                {result.presupuestos_existentes > 0 && (
+                  <li>• <strong>{result.presupuestos_existentes}</strong> presupuestos ya existían y se han dejado como estaban</li>
+                )}
+                {result.creadas?.categorias?.length > 0 && (
+                  <li>• Categorías creadas: {result.creadas.categorias.join(', ')}</li>
+                )}
+                {result.creadas?.etiquetas?.length > 0 && (
+                  <li>• Etiquetas creadas: {result.creadas.etiquetas.join(', ')}</li>
                 )}
               </ul>
             </div>

@@ -136,9 +136,8 @@ async def movements_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(message, parse_mode='Markdown')
         
         await update.message.reply_text(
-            "Para editar o eliminar un movimiento:\n"
-            "/editar [ID] - Editar movimiento\n"
-            "/eliminar [ID] - Eliminar movimiento"
+            "Para eliminar un movimiento: /eliminar [ID]\n"
+            "(Editar todavía solo se puede desde la web.)"
         )
         
     except Exception as e:

@@ -1,7 +1,7 @@
 from telegram import Update
 from telegram.ext import ContextTypes, ConversationHandler
 from services.session_manager import session_manager
-from utils.formatters import movement_emoji, transfer_accounts
+from utils.formatters import md, movement_emoji, transfer_accounts
 from datetime import datetime
 import os
 from config import (
@@ -81,7 +81,7 @@ async def new_movement_type(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         for i, account in enumerate(accounts, 1):
             tipo_emoji = '💵' if account['tipo'] == 'efectivo' else '🏦'
-            message += f"{i}. {tipo_emoji} {account['nombre']}\n"
+            message += f"{i}. {tipo_emoji} {md(account['nombre'])}\n"
         
         message += "\nResponde con el número de la cuenta."
         
@@ -117,7 +117,7 @@ async def new_movement_account(update: Update, context: ContextTypes.DEFAULT_TYP
     context.user_data['new_movement_cuenta_nombre'] = selected_account['nombre']
     
     await update.message.reply_text(
-        f"Cuenta seleccionada: *{selected_account['nombre']}*\n\n"
+        f"Cuenta seleccionada: *{md(selected_account['nombre'])}*\n\n"
         "Ahora ingresa la cantidad (solo números):\n"
         "Ejemplo: 50.00",
         parse_mode='Markdown'
@@ -161,7 +161,7 @@ async def new_movement_amount(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     message = f"Cantidad: *€{amount:.2f}*\n\nElige una categoría (opcional):\n\n"
     for i, categoria in enumerate(categorias, 1):
-        message += f"{i}. {categoria['nombre']}\n"
+        message += f"{i}. {md(categoria['nombre'])}\n"
     message += "\nResponde con el número, o /omitir para dejarlo sin categoría."
 
     await update.message.reply_text(message, parse_mode='Markdown')
@@ -193,7 +193,7 @@ async def new_movement_category(update: Update, context: ContextTypes.DEFAULT_TY
     context.user_data['new_movement_categoria'] = elegida['id'] if elegida else None
     context.user_data['new_movement_categoria_nombre'] = elegida['nombre'] if elegida else None
 
-    cabecera = f"Categoría: *{elegida['nombre']}*\n\n" if elegida else "Sin categoría.\n\n"
+    cabecera = f"Categoría: *{md(elegida['nombre'])}*\n\n" if elegida else "Sin categoría.\n\n"
     await update.message.reply_text(cabecera + NOTES_PROMPT, parse_mode='Markdown')
     return NEW_MOVEMENT_NOTES
 
@@ -295,8 +295,8 @@ async def new_movement_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(
             f"✅ *{tipo_text} registrado exitosamente!*\n\n"
             f"{tipo_emoji} Cantidad: €{data['cantidad']:.2f}\n"
-            f"Cuenta: {context.user_data['new_movement_cuenta_nombre']}\n"
-            + (f"Categoría: {context.user_data['new_movement_categoria_nombre']}\n"
+            f"Cuenta: {md(context.user_data['new_movement_cuenta_nombre'])}\n"
+            + (f"Categoría: {md(context.user_data['new_movement_categoria_nombre'])}\n"
                if context.user_data.get('new_movement_categoria_nombre') else "")
             + "\nUsa /movimientos para ver tu historial.",
             parse_mode='Markdown'

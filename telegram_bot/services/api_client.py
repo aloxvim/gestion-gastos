@@ -5,9 +5,13 @@ from config import API_URL
 class APIClient:
     """Cliente para interactuar con la API REST"""
     
-    def __init__(self, token: Optional[str] = None):
+    def __init__(self, token: Optional[str] = None, on_session_expired=None):
         self.base_url = API_URL
         self.token = token
+        # Se llama si el backend rechaza el token (sesión caducada tras
+        # SESSION_LIFETIME sin uso): el bot borra su sesión local para que
+        # /login vuelva a funcionar sin pasar por /logout
+        self.on_session_expired = on_session_expired
         self.headers = {}
         if token:
             self.headers['Authorization'] = f'Bearer {token}'
@@ -30,8 +34,12 @@ class APIClient:
             )
             
             if not response.ok:
-                # En un 401 el backend distingue "Usuario o contraseña incorrectos"
-                # (login) de una sesión caducada; usar su mensaje si lo hay
+                if response.status_code == 401 and self.token:
+                    if self.on_session_expired:
+                        self.on_session_expired()
+                    raise Exception("Tu sesión ha caducado. Usa /login para entrar de nuevo")
+                # En un 401 sin sesión (login) el backend explica el motivo
+                # ("Usuario o contraseña incorrectos"); usar su mensaje si lo hay
                 fallback = ("Sesión expirada o inválida" if response.status_code == 401
                             else f'Error {response.status_code}')
                 try:

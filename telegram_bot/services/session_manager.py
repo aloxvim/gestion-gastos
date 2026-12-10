@@ -12,7 +12,7 @@ class SessionManager:
         self.sessions[user_id] = {
             'token': token,
             'user': user_data,
-            'api_client': APIClient(token)
+            'api_client': APIClient(token, on_session_expired=lambda: self.delete_session(user_id))
         }
     
     def get_session(self, user_id: int) -> Optional[Dict]:

@@ -2,6 +2,7 @@ from telegram import Update
 from telegram.ext import ContextTypes, ConversationHandler
 from services.api_client import APIClient
 from services.session_manager import session_manager
+from utils.formatters import md
 from config import MESSAGES, LOGIN_USERNAME, LOGIN_PASSWORD, LOGIN_2FA
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -25,7 +26,7 @@ async def login_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if session_manager.is_logged_in(user_id):
         user_data = session_manager.get_user_data(user_id)
         await update.message.reply_text(
-            f"Ya tienes sesión iniciada como *{user_data['nombre_usuario']}*.\n"
+            f"Ya tienes sesión iniciada como *{md(user_data['nombre_usuario'])}*.\n"
             "Usa /logout para cerrar sesión.",
             parse_mode='Markdown'
         )
@@ -87,7 +88,7 @@ async def login_password(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         
         await update.effective_message.reply_text(
-            f"✅ ¡Bienvenido, *{user_data['nombre_usuario']}*!\n\n"
+            f"✅ ¡Bienvenido, *{md(user_data['nombre_usuario'])}*!\n\n"
             f"Usa /ayuda para ver los comandos disponibles.",
             parse_mode='Markdown'
         )
@@ -128,7 +129,7 @@ async def login_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         await update.message.reply_text(
             f"✅ ¡Verificación exitosa!\n\n"
-            f"Bienvenido, *{user_data['nombre_usuario']}*\n\n"
+            f"Bienvenido, *{md(user_data['nombre_usuario'])}*\n\n"
             f"Usa /ayuda para ver los comandos disponibles.",
             parse_mode='Markdown'
         )

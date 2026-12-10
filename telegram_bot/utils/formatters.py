@@ -1,6 +1,17 @@
 from datetime import datetime
 from typing import Dict, List
 
+from telegram.helpers import escape_markdown
+
+
+def md(texto) -> str:
+    """Escapa un texto del usuario (nombre de cuenta, nota, categoría...) para
+    los mensajes con parse_mode='Markdown'. Sin esto, un _ o un * sin pareja
+    (p. ej. una nota "recibo_luz" o el usuario "juan_perez") hace que Telegram
+    rechace el mensaje entero."""
+    return escape_markdown(str(texto), version=1)
+
+
 def format_money(amount, currency: str = 'EUR') -> str:
     """Formatea cantidad de dinero"""
     # Asegurar que amount sea float
@@ -22,11 +33,11 @@ def format_account(account: Dict) -> str:
     tipo_emoji = '💵' if account['tipo'] == 'efectivo' else '🏦'
     balance = format_money(account['balance'])
     
-    msg = f"{tipo_emoji} *{account['nombre']}*\n"
+    msg = f"{tipo_emoji} *{md(account['nombre'])}*\n"
     msg += f"Balance: `{balance}`\n"
     
     if account.get('etiqueta_nombre'):
-        msg += f"Etiqueta: {account['etiqueta_nombre']}\n"
+        msg += f"Etiqueta: {md(account['etiqueta_nombre'])}\n"
     
     if account.get('meta'):
         meta = format_money(account['meta'])
@@ -72,10 +83,10 @@ def format_movement(movement: Dict) -> str:
     msg += f"Cantidad: `{cantidad}`\n"
     msg += f"Fecha: {fecha}\n"
     if movement.get('categoria_nombre'):
-        msg += f"Categoría: {movement['categoria_nombre']}\n"
+        msg += f"Categoría: {md(movement['categoria_nombre'])}\n"
     
     if movement.get('notas'):
-        msg += f"Notas: {movement['notas'][:100]}\n"
+        msg += f"Notas: {md(movement['notas'][:100])}\n"
     
     if movement.get('adjunto') or movement.get('contraparte_adjunto'):
         msg += f"📎 Archivo adjunto\n"
@@ -92,7 +103,7 @@ def format_accounts_list(accounts: List[Dict]) -> str:
     for i, account in enumerate(accounts, 1):
         tipo_emoji = '💵' if account['tipo'] == 'efectivo' else '🏦'
         balance = format_money(account['balance'])
-        msg += f"{i}. {tipo_emoji} {account['nombre']}: `{balance}`\n"
+        msg += f"{i}. {tipo_emoji} {md(account['nombre'])}: `{balance}`\n"
     
     return msg
 
@@ -113,10 +124,10 @@ def format_movements_list(movements: List[Dict]) -> str:
             cuentas = transfer_accounts(movement)
         else:
             cuentas = movement.get('cuenta_nombre', 'N/A')
-        msg += f"{tipo_emoji} *{cantidad}* - {cuentas}\n"
+        msg += f"{tipo_emoji} *{cantidad}* - {md(cuentas)}\n"
         
         # Fecha, categoría e ID
-        categoria = f" • 🏷 {movement['categoria_nombre']}" if movement.get('categoria_nombre') else ""
+        categoria = f" • 🏷 {md(movement['categoria_nombre'])}" if movement.get('categoria_nombre') else ""
         msg += f"📅 {fecha}{categoria} • ID: `{movement['id']}`\n"
         
         # Notas si existen
@@ -124,7 +135,7 @@ def format_movements_list(movements: List[Dict]) -> str:
             notas_cortas = movement['notas'][:80]
             if len(movement['notas']) > 80:
                 notas_cortas += '...'
-            msg += f"💬 {notas_cortas}\n"
+            msg += f"💬 {md(notas_cortas)}\n"
         
         # Indicador de adjunto
         if movement.get('adjunto') or movement.get('contraparte_adjunto'):
@@ -176,13 +187,13 @@ def format_monthly_summary(resumen: Dict) -> str:
         if resumen.get(clave):
             msg += f"\n{titulo}\n"
             for cat in resumen[clave]:
-                msg += f"• {cat['nombre']}: {_totales(cat['totales'])} ({cat['porcentaje']} %)\n"
+                msg += f"• {md(cat['nombre'])}: {_totales(cat['totales'])} ({cat['porcentaje']} %)\n"
 
     if resumen['cuentas']:
         msg += "\n💰 *Saldo a final de mes:*\n"
         for c in resumen['cuentas']:
             var = c['variacion']
             signo = '+' if var > 0 else ''
-            msg += f"• {c['nombre']}: `{format_money(c['saldo_final'], c['moneda'])}` ({signo}{format_money(var, c['moneda'])})\n"
+            msg += f"• {md(c['nombre'])}: `{format_money(c['saldo_final'], c['moneda'])}` ({signo}{format_money(var, c['moneda'])})\n"
 
     return msg

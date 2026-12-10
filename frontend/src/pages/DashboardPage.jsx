@@ -6,16 +6,14 @@ import { BudgetProgress } from '../components/budgets/BudgetProgress';
 import { getBudgetPaceMarker } from '../utils/preferences';
 import { Card } from '../components/common/Card';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
-import { Badge } from '../components/common/Badge';
-import { 
-  Wallet, 
-  TrendingUp, 
-  TrendingDown, 
+import {
+  Wallet,
+  TrendingUp,
+  TrendingDown,
   CreditCard,
   Plus,
   ArrowRight,
   ArrowLeftRight,
-  Euro,
   Target,
 } from 'lucide-react';
 import { formatMoney, formatDate, getTransferAccounts } from '../utils/formatters';
@@ -27,7 +25,6 @@ export const DashboardPage = () => {
   const [summary, setSummary] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [recentMovements, setRecentMovements] = useState([]);
-  const [stats, setStats] = useState(null);
   const [budgets, setBudgets] = useState(null);
   const [showPace] = useState(getBudgetPaceMarker);
 
@@ -41,17 +38,15 @@ export const DashboardPage = () => {
 
   const loadData = async () => {
     try {
-      const [summaryRes, accountsRes, movementsRes, statsRes] = await Promise.all([
+      const [summaryRes, accountsRes, movementsRes] = await Promise.all([
         accountsAPI.getSummary(),
         accountsAPI.getAll(),
         movementsAPI.getAll({ limit: 10 }),
-        movementsAPI.getStats(),
       ]);
 
       setSummary(summaryRes.data.data.summary);
       setAccounts(accountsRes.data.data.cuentas);
       setRecentMovements(movementsRes.data.data.movimientos);
-      setStats(statsRes.data.data.stats);
     } catch (error) {
       toast.error('Error al cargar datos');
     } finally {
@@ -94,34 +89,6 @@ export const DashboardPage = () => {
             </div>
           </div>
         </Card>
-
-        {/* <Card className="border-l-4 border-green-500">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Total Ingresos</p>
-              <p className="text-2xl font-bold text-green-600 mt-1">
-                {formatMoney(stats?.suma_ingresos || 0)}
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-              <TrendingUp className="w-6 h-6 text-green-600" />
-            </div>
-          </div>
-        </Card>
-
-        <Card className="border-l-4 border-red-500">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Total Gastos</p>
-              <p className="text-2xl font-bold text-red-600 mt-1">
-                {formatMoney(stats?.suma_retiradas || 0)}
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
-              <TrendingDown className="w-6 h-6 text-red-600" />
-            </div>
-          </div>
-        </Card> */}
 
         <Card className="border-l-4 border-blue-500">
           <div className="flex items-center justify-between">

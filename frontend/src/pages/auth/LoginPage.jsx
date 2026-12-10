@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
-import { Mail, Lock, Github } from 'lucide-react';
+import { Lock, Github } from 'lucide-react';
 
 export const LoginPage = () => {
   const [formData, setFormData] = useState({

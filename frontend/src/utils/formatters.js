@@ -27,11 +27,3 @@ export const getTransferAccounts = (movement) => {
     ? { from: own, to: other }
     : { from: other, to: own };
 };
-
-export const formatDateShort = (date) => {
-  return new Date(date).toLocaleDateString('es-ES', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-};

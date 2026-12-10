@@ -5,7 +5,6 @@ namespace Core;
 class Router
 {
     private $routes = [];
-    private $middlewares = [];
 
     /**
      * Registra una ruta GET
@@ -53,14 +52,6 @@ class Router
     }
 
     /**
-     * Registra un middleware global
-     */
-    public function middleware($middleware)
-    {
-        $this->middlewares[] = $middleware;
-    }
-
-    /**
      * Ejecuta el router
      */
     public function run()
@@ -71,12 +62,6 @@ class Router
         // Manejar métodos PUT y DELETE desde _method
         if ($requestMethod === 'POST' && isset($_POST['_method'])) {
             $requestMethod = strtoupper($_POST['_method']);
-        }
-
-        // Ejecutar middlewares globales
-        foreach ($this->middlewares as $middleware) {
-            $middlewareInstance = new $middleware();
-            $middlewareInstance->handle();
         }
 
         // Buscar ruta coincidente

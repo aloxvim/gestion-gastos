@@ -106,7 +106,6 @@ export const movementsAPI = {
   delete: (id) => api.delete(`/movements/${id}`),
   deleteAttachment: (id) => api.delete(`/movements/${id}/attachment`),
   getAttachment: (id) => api.get(`/movements/${id}/attachment`, { responseType: 'blob' }),
-  getStats: (params) => api.get('/movements/stats', { params }),
   exportCSV: (params) => api.get('/movements/export/csv', { 
     params,
     responseType: 'blob' 

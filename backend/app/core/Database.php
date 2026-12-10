@@ -125,15 +125,6 @@ class Database {
         }
     }
     
-    public function databaseExists() {
-        try {
-            $this->connection->query("SELECT 1");
-            return true;
-        } catch (PDOException $e) {
-            return false;
-        }
-    }
-    
     private function __clone() {}
     
     public function __wakeup() {

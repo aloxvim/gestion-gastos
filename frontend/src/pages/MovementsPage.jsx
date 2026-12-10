@@ -4,7 +4,6 @@ import { movementsAPI, accountsAPI, categoriesAPI, openAttachment } from '../ser
 import { Card } from '../components/common/Card';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { Button } from '../components/common/Button';
-import { Modal } from '../components/common/Modal';
 import { Input } from '../components/common/Input';
 import { Select } from '../components/common/Select';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
@@ -21,7 +20,6 @@ import {
   Upload,
   X,
   Paperclip,
-  Eye,
   Edit,
   Trash2,
   Calendar,
@@ -33,7 +31,7 @@ import {
   Tag,
   Sparkles,
 } from 'lucide-react';
-import { formatMoney, formatDate, formatDateShort, getTransferAccounts } from '../utils/formatters';
+import { formatMoney, formatDate, getTransferAccounts } from '../utils/formatters';
 import toast from 'react-hot-toast';
 
 export const MovementsPage = () => {

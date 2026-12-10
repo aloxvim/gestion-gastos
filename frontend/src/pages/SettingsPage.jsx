@@ -10,18 +10,14 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { Modal } from '../components/common/Modal';
 import {
   User,
-  Mail,
-  Lock,
   Shield,
   Camera,
   Trash2,
-  LogOut,
   Palette,
   Sun,
   Moon,
   Monitor,
   Sparkles,
-  AlertTriangle,
   ExternalLink,
 } from 'lucide-react';
 import toast from 'react-hot-toast';

@@ -36,23 +36,14 @@ define('SMTP_FROM_NAME', 'Gestión de Gastos');
 
 // Rutas de la aplicación
 define('BASE_PATH', dirname(__DIR__));
-define('PUBLIC_PATH', BASE_PATH . '/public');
 define('UPLOADS_PATH', BASE_PATH . '/uploads');
-define('VIEWS_PATH', BASE_PATH . '/app/views');
 
 // URLs
 define('BASE_URL', getenv('APP_URL') ?: 'http://localhost:3000');
 define('API_URL', getenv('API_URL') ?: 'http://localhost:8080/api');
 
 // Configuración de sesión
-define('SESSION_NAME', 'GASTOS_SESSION');
 define('SESSION_LIFETIME', 7200); // 2 horas
-
-// Configuración de cookies
-define('COOKIE_DOMAIN', '');
-define('COOKIE_PATH', '/');
-define('COOKIE_SECURE', false); // true en producción con HTTPS
-define('COOKIE_HTTPONLY', true);
 
 // Configuración de seguridad
 define('PASSWORD_MIN_LENGTH', 8);
@@ -69,9 +60,6 @@ define('PASSWORD_RESET_TOKEN_EXPIRY', 3600); // 1 hora en segundos
 define('MAX_FILE_SIZE', 5242880); // 5 MB en bytes
 define('ALLOWED_FILE_TYPES', ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf']);
 define('ALLOWED_FILE_EXTENSIONS', ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf']);
-
-// Configuración de API
-define('API_TOKEN_LENGTH', 64);
 
 // Repositorio de GitHub
 define('GITHUB_REPO_URL', getenv('GITHUB_REPO_URL') ?: 'https://github.com/tu-usuario/gestion-gastos');

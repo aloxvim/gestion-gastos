@@ -3,7 +3,7 @@
 Aplicación web completa para la gestión de ingresos y gastos personales, con backend en PHP, frontend en React y bot de Telegram.
 
 ![Estado](https://img.shields.io/badge/estado-100%25%20funcional-brightgreen)
-![Backend](https://img.shields.io/badge/backend-PHP%208.2-blue)
+![Backend](https://img.shields.io/badge/backend-PHP%208.4-blue)
 ![Frontend](https://img.shields.io/badge/frontend-React%2018-cyan)
 ![Bot](https://img.shields.io/badge/bot-Telegram-blue)
 
@@ -20,6 +20,7 @@ Aplicación web completa para la gestión de ingresos y gastos personales, con b
 - ✅ Búsqueda de movimientos por anotaciones y filtros por cuenta, tipo, categoría y fechas
 - ✅ **Resumen mensual**: ingresos, gastos y ahorro frente al mes anterior, ingresos y gastos por categoría y saldo de cada cuenta; opcionalmente por correo el día 1
 - ✅ **Gráficas** de evolución (6, 12 o 24 meses): ingresos y gastos, ahorro, saldo total y gastos por categoría
+- ✅ **Presupuestos**: gasto máximo al mes por categoría, con excepciones para meses concretos y aviso al registrar un gasto
 - ✅ **Sugerir categorías con IA** (Google Gemini): propone una categoría para los movimientos que no tienen, a partir de sus anotaciones, y tú confirmas cuáles se guardan
 - ✅ Copias de seguridad en JSON con adjuntos incluidos (importación de hasta 256 MB)
 - ✅ Modo oscuro (claro, oscuro o según el sistema)
@@ -75,7 +76,7 @@ Aplicación web completa para la gestión de ingresos y gastos personales, con b
 ## 📦 Tecnologías
 
 ### Backend
-- PHP 8.2
+- PHP 8.4
 - MySQL 8.0
 - Apache 2.4
 - Composer
@@ -103,7 +104,7 @@ Aplicación web completa para la gestión de ingresos y gastos personales, con b
 ### 1. Clonar repositorio
 
 ```bash
-git clone https://github.com/alockgoy/gestion-gastos.git
+git clone https://github.com/aloxvim/gestion-gastos.git
 cd gestion-gastos
 ```
 
@@ -191,6 +192,9 @@ Si la actualización incluye cambios en la base de datos, **aplica la migración
 | `002_analisis_ia.sql` | Crea la tabla `configuracion_ia` (clave API de Gemini de cada usuario) |
 | `003_categorias.sql` | Crea la tabla `categorias` (con unas de partida) y añade `id_categoria` a `movimientos` |
 | `004_resumen_mensual.sql` | Añade `resumen_mensual` a `usuarios` (recibir el resumen por correo; desactivado por defecto) |
+| `005_presupuestos.sql` | Crea la tabla `presupuestos` |
+| `006_motivo_presupuesto.sql` | Añade `motivo` a `presupuestos` (texto opcional en los de un solo mes) |
+| `007_presupuesto_desde.sql` | Añade `desde` a `presupuestos`: cada presupuesto fijo vale desde el mes en que se crea o se cambia |
 
 Para aplicar una:
 
@@ -199,7 +203,7 @@ DB_PASS="$(grep '^DB_APP_PASSWORD=' .env | cut -d= -f2-)"
 docker exec -i -e MYSQL_PWD="$DB_PASS" gastos_db mysql -ugastos_user gastos_db < backend/database/migrations/001_mover_dinero.sql
 ```
 
-Si ya estaba aplicada, MySQL responde con un error del tipo `Duplicate column name` y no cambia nada (la 002 simplemente no hace nada).
+Si ya estaba aplicada, MySQL responde con un error del tipo `Duplicate column name` y no cambia nada (la 002 y la 005 simplemente no hacen nada).
 
 > Las instalaciones anteriores a la versión con contraseñas en `.env` deben ejecutar una vez `./scripts/cambiar_contrasenas_bd.sh` justo después del `git pull`. Hasta entonces, `docker compose` se niega a arrancar y avisa de que falta `DB_APP_PASSWORD`.
 
@@ -270,15 +274,20 @@ POST   /api/auth/register           # Registrarse
 GET    /api/user/profile            # Ver perfil
 GET    /api/accounts                # Listar cuentas
 POST   /api/accounts                # Crear cuenta
-GET    /api/movements               # Listar movimientos (filtros: id_cuenta, tipo, fecha_desde, fecha_hasta, busqueda)
+GET    /api/movements               # Listar movimientos (filtros: id_cuenta, tipo, id_categoria, fecha_desde, fecha_hasta, busqueda)
 POST   /api/movements               # Crear movimiento (ingreso o gasto)
 POST   /api/movements/transfer      # Mover dinero entre dos cuentas propias
 GET    /api/movements/stats         # Estadísticas (sin contar los movimientos de dinero)
 GET    /api/movements/export/json   # Exportar copia de seguridad JSON
 GET    /api/movements/export/csv    # Exportar CSV
 POST   /api/movements/import        # Importar copia de seguridad JSON
+GET    /api/summary?mes=AAAA-MM     # Resumen mensual
+GET    /api/charts?meses=12         # Datos de las gráficas (6, 12 o 24 meses)
+GET    /api/budgets?mes=AAAA-MM     # Presupuestos y lo gastado ese mes
+POST   /api/budgets                 # Crear presupuesto
 PUT    /api/analysis/key            # Guardar la clave API de Google AI Studio
-POST   /api/analysis                # Analizar con IA (fecha_desde, fecha_hasta)
+POST   /api/analysis/suggest        # Pedir a la IA categorías para los movimientos sin categoría
+POST   /api/analysis/apply          # Guardar las categorías confirmadas
 ```
 
 Todas las rutas están en `backend/public/api/index.php`. Las protegidas necesitan la cabecera `Authorization: Bearer <token>`.
@@ -289,6 +298,7 @@ Todas las rutas están en `backend/public/api/index.php`. Las protegidas necesit
 /login          # Iniciar sesión
 /balance        # Ver balance
 /cuentas        # Listar cuentas
+/cuenta [ID]    # Detalle de una cuenta
 /movimientos    # Ver últimos movimientos
 /resumen [mes]  # Resumen mensual (por defecto, el mes anterior)
 /nuevo          # Crear ingreso o gasto (con categoría opcional)
@@ -354,6 +364,9 @@ En Informes → Resumen mensual ves cualquier mes: ingresos, gastos y ahorro com
 ### Sugerir Categorías con IA
 Para clasificar de golpe los movimientos que no tienen categoría (por ejemplo, los anteriores a que existieran). Cada usuario guarda su propia clave API gratuita de [Google AI Studio](https://aistudio.google.com/apikey) en Configuración → IA, y desde Movimientos → Sugerir categorías la IA propone una de las categorías existentes para cada anotación. No se guarda nada hasta que revisas la lista y confirmas. A Google solo se envían las anotaciones y los nombres de las categorías, no importes, fechas ni cuentas. Si un modelo está saturado o ha agotado su cuota gratuita, se prueba el siguiente (por defecto `gemini-flash-latest`, `gemini-flash-lite-latest` y `gemini-2.5-flash`); la lista se cambia con `GEMINI_MODEL` en `.env`, separada por comas.
 
+### Presupuestos
+En Informes → Presupuestos pones un gasto máximo al mes por categoría, para todos los meses o solo para uno concreto (por ejemplo, más en Regalos en diciembre, con un motivo opcional). Ves cuánto llevas en cada uno, el Inicio muestra los más gastados y, al registrar un gasto, el formulario avisa de cómo quedaría el presupuesto (amarillo desde el 75 %, rojo al pasarte). Un presupuesto «de todos los meses» vale desde el mes en que lo creas, y si más adelante le cambias el importe, los meses anteriores conservan el que tenían. Solo cuentan los gastos con esa categoría; borrar un presupuesto no toca ningún movimiento.
+
 ### Metas de Ahorro
 Configura objetivos de ahorro y ve tu progreso en tiempo real.
 
@@ -361,7 +374,7 @@ Configura objetivos de ahorro y ve tu progreso en tiempo real.
 Auditoría de todas las acciones realizadas en el sistema (solo propietario).
 
 ### Exportación/Importación
-Exporta tus datos en JSON, con adjuntos incluidos, e impórtalos en otra cuenta. Al importar se reconstruyen las cuentas con sus saldos y los movimientos en orden cronológico, sin perder ninguno.
+Exporta tus datos en JSON, con adjuntos incluidos, e impórtalos en otra cuenta. Al importar se reconstruyen las cuentas con sus saldos y los movimientos en orden cronológico, sin perder ninguno. La copia incluye también la etiqueta de cada cuenta, la categoría de cada movimiento y los presupuestos, todo por nombre. Como las categorías y las etiquetas son comunes a todos los usuarios, al importar solo el **propietario** puede crear las que falten (con una casilla, marcada por defecto). Si importa otro usuario, lo que no exista se importa sin categoría o sin etiqueta, y se le indica qué falta para que se lo pida al propietario.
 
 ### Archivos Adjuntos
 Adjunta recibos, facturas o comprobantes (PDF, imágenes hasta 5 MB).
@@ -372,7 +385,9 @@ Adjunta recibos, facturas o comprobantes (PDF, imágenes hasta 5 MB).
 - Tokens de sesión aleatorios con `random_bytes()`, guardados en la base de datos y con caducidad
 - Prepared statements (prevención SQL Injection)
 - Validación y sanitización de inputs
-- CORS configurado
+- Límite de intentos en el inicio de sesión, los códigos 2FA y las solicitudes de recuperación de contraseña
+- Los adjuntos de movimientos solo se descargan con sesión y si el movimiento es tuyo
+- Sin CORS: la web y la API se sirven desde el mismo origen (el Nginx del frontend reenvía `/api`)
 - MySQL sin puerto publicado: solo accesible dentro de Docker
 - phpMyAdmin con usuario y contraseña obligatorios, sin acceso como `root` y con cierre de sesión tras 30 minutos de inactividad
 - Contraseñas de la base de datos fuera del repositorio (en `.env`)
@@ -403,7 +418,7 @@ docker exec gastos_backend php /var/www/html/scripts/cron.php --simular
 | `mysqldump: ... PROCESS privilege` | Falta `--no-tablespaces` en el comando de copia de seguridad |
 | `cp: ... Permiso denegado` al copiar `uploads` | Usa `sudo cp -a` |
 | phpMyAdmin no deja entrar como `root` | Es intencionado. Entra con `gastos_user` |
-| Un cambio en el código no se ve | Hay que reconstruir: `docker compose up -d --build <servicio>` |
+| Un cambio en el código no se ve | Hay que reconstruir: `docker compose up -d --build <servicio>`. En el navegador, recarga con Ctrl+Shift+R para no usar la versión guardada |
 | Error al importar una copia de seguridad grande | El límite es 256 MB. Ver `backend/apache-config.conf` y `frontend/nginx.conf` |
 
 ## 🤝 Contribuir

@@ -2,6 +2,8 @@
 backend/vendor/
 backend/.env
 mysql-data/
+# Copias de la carpeta de datos de MySQL (p. ej. antes de una migración)
+mysql-data_backup*/
 # Mes de la última ejecución del contenedor cron
 cron-data/
 

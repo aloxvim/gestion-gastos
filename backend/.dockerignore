@@ -1,0 +1,4 @@
+# Las dependencias las instala composer dentro de la imagen (Dockerfile). Un
+# vendor/ local, quizá antiguo, no debe copiarse con COPY . . encima de lo
+# que acaba de instalar composer install.
+vendor/

@@ -270,48 +270,60 @@ class ResumenMensual
             }
             $pct = round(($a - $b) * 100 / abs($b));
             $signo = $pct > 0 ? '+' : '';
-            return " <span style='color:#6b7280;font-size:12px'>({$signo}{$pct}% respecto al mes anterior)</span>";
+            return "<div style='color:#6b7280;font-size:11px;margin-top:2px'>{$signo}{$pct}% vs. mes anterior</div>";
         };
 
-        $html = "<div style='font-family:Arial,sans-serif;max-width:600px;color:#111827'>";
-        $html .= "<h2 style='margin-bottom:4px'>Tu resumen de {$e($mes)}</h2>";
-        $html .= "<p>Hola {$e($nombreUsuario)}, esto es lo que pasó con tu dinero en {$e($mes)}.</p>";
+        // Estilos de las tablas (dentro de la plantilla común de los correos)
+        $tabla = "role='presentation' width='100%' cellpadding='0' cellspacing='0' style='border-collapse:collapse;margin:0 0 8px'";
+        $celda = "padding:8px 0;border-bottom:1px solid #f3f4f6;font-size:14px";
+        $titulo = fn($t) => "<h2 style='margin:28px 0 8px;font-size:16px;color:#111827'>{$t}</h2>";
 
-        $html .= "<table style='width:100%;border-collapse:collapse;margin:16px 0'>";
-        $html .= "<tr><td style='padding:6px 0'>Ingresos</td><td style='text-align:right;color:#16a34a'><strong>{$dinero($act['ingresos'])}</strong>{$comparar('ingresos')}</td></tr>";
-        $html .= "<tr><td style='padding:6px 0'>Gastos</td><td style='text-align:right;color:#dc2626'><strong>{$dinero($act['gastos'])}</strong>{$comparar('gastos')}</td></tr>";
-        $html .= "<tr style='border-top:1px solid #e5e7eb'><td style='padding:6px 0'>Ahorro</td><td style='text-align:right'><strong>{$dinero($act['neto'])}</strong></td></tr>";
-        $html .= "</table>";
+        $contenido = "<p style='margin:0 0 20px'>Hola <strong>{$e($nombreUsuario)}</strong>, esto es lo que pasó con tu dinero en {$e($mes)}.</p>";
 
-        foreach (['ingresos_por_categoria' => 'Ingresos por categoría', 'gastos_por_categoria' => 'Gastos por categoría'] as $clave => $titulo) {
+        // Totales en tres recuadros
+        $caja = fn($etiqueta, $valor, $color, $extra) => "<td width='33%' valign='top' style='padding:4px'>"
+            . "<div style='background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:12px'>"
+            . "<div style='font-size:12px;color:#6b7280'>{$etiqueta}</div>"
+            . "<div style='font-size:17px;font-weight:bold;color:{$color};margin-top:4px'>{$valor}</div>{$extra}</div></td>";
+        $contenido .= "<table {$tabla}><tr>"
+            . $caja('Ingresos', $dinero($act['ingresos']), '#16a34a', $comparar('ingresos'))
+            . $caja('Gastos', $dinero($act['gastos']), '#dc2626', $comparar('gastos'))
+            . $caja('Ahorro', $dinero($act['neto']), array_sum($act['neto']) < 0 ? '#dc2626' : '#111827', '')
+            . "</tr></table>";
+
+        foreach (['gastos_por_categoria' => 'Gastos por categoría', 'ingresos_por_categoria' => 'Ingresos por categoría'] as $clave => $t) {
             if (empty($resumen[$clave])) {
                 continue;
             }
-            $html .= "<h3>{$titulo}</h3><table style='width:100%;border-collapse:collapse'>";
+            $contenido .= $titulo($t) . "<table {$tabla}>";
             foreach ($resumen[$clave] as $cat) {
-                $html .= "<tr><td style='padding:4px 0'>{$e($cat['nombre'])}</td>"
-                    . "<td style='text-align:right'>{$dinero($cat['totales'])}</td>"
-                    . "<td style='text-align:right;color:#6b7280;width:60px'>{$cat['porcentaje']}%</td></tr>";
+                $contenido .= "<tr><td style='{$celda}'>{$e($cat['nombre'])}</td>"
+                    . "<td style='{$celda};text-align:right'>{$dinero($cat['totales'])}</td>"
+                    . "<td style='{$celda};text-align:right;color:#6b7280;width:56px'>{$cat['porcentaje']}%</td></tr>";
             }
-            $html .= "</table>";
+            $contenido .= "</table>";
         }
 
         if (!empty($resumen['cuentas'])) {
-            $html .= "<h3>Saldo de tus cuentas a final de mes</h3><table style='width:100%;border-collapse:collapse'>";
+            $contenido .= $titulo('Saldo de tus cuentas a final de mes') . "<table {$tabla}>";
             foreach ($resumen['cuentas'] as $c) {
                 $var = $c['variacion'];
                 $color = $var > 0 ? '#16a34a' : ($var < 0 ? '#dc2626' : '#6b7280');
                 $signo = $var > 0 ? '+' : '';
-                $html .= "<tr><td style='padding:4px 0'>{$e($c['nombre'])}</td>"
-                    . "<td style='text-align:right'>" . formatMoney($c['saldo_final'], $c['moneda']) . "</td>"
-                    . "<td style='text-align:right;color:{$color};width:110px'>{$signo}" . formatMoney($var, $c['moneda']) . "</td></tr>";
+                $contenido .= "<tr><td style='{$celda}'>{$e($c['nombre'])}</td>"
+                    . "<td style='{$celda};text-align:right'>" . formatMoney($c['saldo_final'], $c['moneda']) . "</td>"
+                    . "<td style='{$celda};text-align:right;color:{$color};width:110px'>{$signo}" . formatMoney($var, $c['moneda']) . "</td></tr>";
             }
-            $html .= "</table>";
+            $contenido .= "</table>";
         }
 
-        $html .= "<p style='margin-top:24px'><a href='" . $e(BASE_URL) . "/summary'>Ver el resumen en la aplicación</a></p>";
-        $html .= "<p style='color:#6b7280;font-size:12px'>Recibes este correo porque activaste el resumen mensual. "
-            . "Puedes desactivarlo en la página Resumen de la aplicación.</p></div>";
+        $html = plantillaCorreo([
+            'titulo' => "Tu resumen de {$mes}",
+            'preencabezado' => "Ingresos " . strip_tags($dinero($act['ingresos'])) . " · Gastos " . strip_tags($dinero($act['gastos'])),
+            'contenido' => $contenido,
+            'boton' => ['texto' => 'Ver el resumen en la aplicación', 'url' => BASE_URL . '/summary'],
+            'pie' => 'Recibes este correo porque activaste el resumen mensual. Puedes desactivarlo en Informes → Resumen mensual.',
+        ]);
 
         return ["Tu resumen de {$mes}", $html];
     }

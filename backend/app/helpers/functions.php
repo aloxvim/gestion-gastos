@@ -391,6 +391,81 @@ function logAction($idUsuario, $accion)
 /**
  * Envía un email usando SMTP
  */
+/**
+ * Diseño común de los correos, con los colores de la web (primario #5568d3,
+ * secundario #9333ea). Solo tablas y estilos en línea: es lo único que
+ * respetan Gmail, Outlook y el resto de clientes de correo.
+ *
+ * $opciones:
+ *   titulo      Título grande (texto plano; se escapa aquí)
+ *   preencabezado  Texto que muestran algunos clientes junto al asunto (opcional)
+ *   contenido   HTML del cuerpo (quien llama escapa los datos que inserta)
+ *   aviso       ['tipo' => 'info'|'peligro', 'texto' => HTML] recuadro destacado (opcional)
+ *   boton       ['texto' => ..., 'url' => ...] (opcional)
+ *   pie         Texto pequeño final, en HTML (opcional)
+ */
+function plantillaCorreo(array $opciones)
+{
+    $e = fn($t) => htmlspecialchars((string) $t, ENT_QUOTES, 'UTF-8');
+
+    $aviso = '';
+    if (!empty($opciones['aviso'])) {
+        $peligro = ($opciones['aviso']['tipo'] ?? 'info') === 'peligro';
+        $fondo = $peligro ? '#fef2f2' : '#f5f7ff';
+        $borde = $peligro ? '#dc2626' : '#5568d3';
+        $color = $peligro ? '#991b1b' : '#3730a3';
+        $aviso = "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='margin:20px 0'><tr>"
+            . "<td style='background:{$fondo};border-left:4px solid {$borde};border-radius:6px;padding:14px 16px;"
+            . "font-size:14px;line-height:1.5;color:{$color}'>{$opciones['aviso']['texto']}</td></tr></table>";
+    }
+
+    $boton = '';
+    if (!empty($opciones['boton'])) {
+        $boton = "<table role='presentation' cellpadding='0' cellspacing='0' style='margin:28px auto 8px'><tr>"
+            . "<td align='center' bgcolor='#5568d3' style='border-radius:8px'>"
+            . "<a href='{$e($opciones['boton']['url'])}' target='_blank' style='display:inline-block;padding:13px 28px;"
+            . "font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;"
+            . "border-radius:8px'>{$e($opciones['boton']['texto'])}</a></td></tr></table>";
+    }
+
+    $pie = !empty($opciones['pie'])
+        ? "<p style='margin:0 0 8px'>{$opciones['pie']}</p>"
+        : '';
+    $preencabezado = !empty($opciones['preencabezado'])
+        ? "<div style='display:none;max-height:0;overflow:hidden;opacity:0'>{$e($opciones['preencabezado'])}</div>"
+        : '';
+
+    return "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'>"
+        . "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        . "<meta name='color-scheme' content='light'><title>{$e($opciones['titulo'])}</title></head>"
+        . "<body style='margin:0;padding:0;background:#f3f4f6'>{$preencabezado}"
+        . "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background:#f3f4f6'><tr>"
+        . "<td align='center' style='padding:32px 12px'>"
+        . "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='max-width:560px;"
+        . "font-family:Arial,Helvetica,sans-serif;color:#111827'>"
+        // Cabecera con el degradado del logo (color sólido para los clientes sin degradados)
+        . "<tr><td bgcolor='#5568d3' style='background:#5568d3;background-image:linear-gradient(135deg,#5568d3,#9333ea);"
+        . "border-radius:12px 12px 0 0;padding:22px 28px'>"
+        . "<table role='presentation' cellpadding='0' cellspacing='0'><tr>"
+        . "<td style='width:36px;height:36px;background:rgba(255,255,255,0.2);border-radius:8px;text-align:center;"
+        . "vertical-align:middle;font-size:20px;font-weight:bold;color:#ffffff'>G</td>"
+        . "<td style='padding-left:12px;font-size:18px;font-weight:bold;color:#ffffff'>Gestión de Gastos</td>"
+        . "</tr></table></td></tr>"
+        // Cuerpo
+        . "<tr><td style='background:#ffffff;padding:32px 28px 28px;border-radius:0 0 12px 12px;"
+        . "box-shadow:0 1px 3px rgba(0,0,0,0.08)'>"
+        . "<h1 style='margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827'>{$e($opciones['titulo'])}</h1>"
+        . "<div style='font-size:15px;line-height:1.6;color:#374151'>{$opciones['contenido']}</div>"
+        . $aviso . $boton
+        . "</td></tr>"
+        // Pie
+        . "<tr><td style='padding:20px 28px;text-align:center;font-size:12px;line-height:1.5;color:#6b7280'>"
+        . $pie
+        . "<p style='margin:0'>Gestión de Gastos · <a href='{$e(BASE_URL)}' style='color:#5568d3;text-decoration:none'>"
+        . $e(preg_replace('#^https?://#', '', BASE_URL)) . "</a></p>"
+        . "</td></tr></table></td></tr></table></body></html>";
+}
+
 function sendEmail($to, $subject, $body, $isHtml = true)
 {
     require_once BASE_PATH . '/vendor/phpmailer/phpmailer/src/PHPMailer.php';

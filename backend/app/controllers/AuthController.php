@@ -139,13 +139,24 @@ class AuthController
                 clearFailedAttempts('2fa:' . $user['id']);
 
                 // Enviar correo con el código
-                $subject = "Código de verificación - Gestión de Gastos";
-                $body = "
-                    <h2>Código de verificación</h2>
-                    <p>Tu código de verificación es: <strong>{$codigo}</strong></p>
-                    <p>Este código es válido por 5 minutos.</p>
-                    <p>Si no solicitaste este código, ignora este mensaje.</p>
-                ";
+                $subject = "Tu código de verificación de Gestión de Gastos";
+                $minutos = (int) round(TFA_CODE_EXPIRY / 60);
+                $body = plantillaCorreo([
+                    'titulo' => 'Código de verificación',
+                    'preencabezado' => "Usa el código de este correo para terminar de iniciar sesión. Caduca en {$minutos} minutos.",
+                    'contenido' => "<p style='margin:0 0 20px'>Usa este código para terminar de iniciar sesión:</p>"
+                        . "<p style='margin:0;text-align:center'><span style='display:inline-block;padding:14px 24px;"
+                        . "background:#f5f7ff;border:1px solid #c7d2fe;border-radius:10px;font-family:\"Courier New\",monospace;"
+                        . "font-size:32px;font-weight:bold;letter-spacing:8px;color:#3730a3'>"
+                        . htmlspecialchars((string) $codigo, ENT_QUOTES, 'UTF-8') . "</span></p>"
+                        . "<p style='margin:20px 0 0;text-align:center;color:#6b7280;font-size:13px'>Caduca en {$minutos} minutos.</p>",
+                    'aviso' => [
+                        'tipo' => 'info',
+                        'texto' => 'Si no has intentado iniciar sesión, ignora este correo y cambia tu contraseña: '
+                            . 'alguien podría conocerla.',
+                    ],
+                    'pie' => 'Nunca te pediremos este código por teléfono ni por correo.',
+                ]);
 
                 sendEmail($user['correo_electronico'], $subject, $body);
 
@@ -304,15 +315,24 @@ class AuthController
                 $resetUrl = BASE_URL . "/reset-password?token=" . $token;
 
                 // Enviar correo
-                $subject = "Recuperación de contraseña - Gestión de Gastos";
-                $body = "
-                    <h2>Recuperación de contraseña</h2>
-                    <p>Has solicitado restablecer tu contraseña.</p>
-                    <p>Haz clic en el siguiente enlace para crear una nueva contraseña:</p>
-                    <p><a href='{$resetUrl}'>{$resetUrl}</a></p>
-                    <p>Este enlace es válido por 1 hora.</p>
-                    <p>Si no solicitaste este cambio, ignora este mensaje.</p>
-                ";
+                $subject = "Restablece tu contraseña de Gestión de Gastos";
+                $horas = max(1, (int) round(PASSWORD_RESET_TOKEN_EXPIRY / 3600));
+                $plazo = $horas === 1 ? '1 hora' : "{$horas} horas";
+                $urlHtml = htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8');
+                $body = plantillaCorreo([
+                    'titulo' => 'Restablece tu contraseña',
+                    'preencabezado' => "Has pedido cambiar tu contraseña. El enlace caduca en {$plazo}.",
+                    'contenido' => "<p style='margin:0 0 12px'>Hola <strong>" . htmlspecialchars($user['nombre_usuario'], ENT_QUOTES, 'UTF-8') . "</strong>,</p>"
+                        . "<p style='margin:0'>Hemos recibido una solicitud para restablecer la contraseña de tu cuenta. "
+                        . "Pulsa el botón para elegir una nueva. El enlace caduca en <strong>{$plazo}</strong> y solo se puede usar una vez.</p>",
+                    'boton' => ['texto' => 'Elegir nueva contraseña', 'url' => $resetUrl],
+                    'aviso' => [
+                        'tipo' => 'info',
+                        'texto' => 'Si no lo has pedido tú, ignora este correo: tu contraseña no cambiará.',
+                    ],
+                    'pie' => "Si el botón no funciona, copia este enlace en el navegador:<br>"
+                        . "<a href='{$urlHtml}' style='color:#5568d3;word-break:break-all'>{$urlHtml}</a>",
+                ]);
 
                 sendEmail($user['correo_electronico'], $subject, $body);
 

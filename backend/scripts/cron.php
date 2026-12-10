@@ -42,19 +42,37 @@ if ($simular) {
 echo "\n";
 
 /**
+ * "3 de diciembre de 2025" (fecha del último inicio de sesión)
+ */
+function fechaLarga($fecha)
+{
+    $ts = strtotime($fecha);
+    return date('j', $ts) . ' de ' . ResumenMensual::nombreMes(date('Y-m', $ts));
+}
+
+/**
  * Envía el recordatorio de inactividad (1+ año)
  */
 function enviarRecordatorio($user, $diasInactivo)
 {
-    $subject = "Recordatorio: No has usado tu cuenta en mucho tiempo";
-    $body = "
-        <h2>Te extrañamos!</h2>
-        <p>Hola {$user['nombre_usuario']},</p>
-        <p>No has iniciado sesión en <strong>{$diasInactivo} días</strong>.</p>
-        <p>Queremos recordarte que tu cuenta sigue activa y lista para usar.</p>
-        <p><a href='" . BASE_URL . "'>Iniciar sesión</a></p>
-        <p><small>Nota: Las cuentas inactivas por más de 2 años son eliminadas automáticamente.</small></p>
-    ";
+    $e = fn($t) => htmlspecialchars((string) $t, ENT_QUOTES, 'UTF-8');
+    $subject = "Te echamos de menos en Gestión de Gastos";
+
+    $body = plantillaCorreo([
+        'titulo' => 'Hace tiempo que no te vemos',
+        'preencabezado' => "Tu cuenta lleva {$diasInactivo} días sin usarse, pero sigue activa y con todos tus datos.",
+        'contenido' => "<p style='margin:0 0 12px'>Hola <strong>{$e($user['nombre_usuario'])}</strong>,</p>"
+            . "<p style='margin:0 0 12px'>Tu último inicio de sesión fue el <strong>{$e(fechaLarga($user['ultimo_logueo']))}</strong>, "
+            . "hace {$diasInactivo} días. Tu cuenta sigue activa y tus cuentas, movimientos y presupuestos están tal y como los dejaste.</p>"
+            . "<p style='margin:0'>Cuando quieras retomarlo, solo tienes que iniciar sesión.</p>",
+        'aviso' => [
+            'tipo' => 'info',
+            'texto' => "Para mantener el servicio ordenado, las cuentas que pasan <strong>2 años</strong> sin iniciar sesión "
+                . "se eliminan automáticamente, siempre con un aviso previo.",
+        ],
+        'boton' => ['texto' => 'Iniciar sesión', 'url' => BASE_URL . '/login'],
+        'pie' => 'Recibes este correo porque tienes una cuenta en Gestión de Gastos y llevas más de un año sin usarla.',
+    ]);
 
     return sendEmail($user['correo_electronico'], $subject, $body);
 }
@@ -64,21 +82,27 @@ function enviarRecordatorio($user, $diasInactivo)
  */
 function enviarAdvertencia($user, $diasInactivo, $diasRestantes)
 {
-    $subject = $diasRestantes > 0
-        ? "⚠️ Tu cuenta será eliminada en {$diasRestantes} días"
-        : "⚠️ Tu cuenta será eliminada próximamente";
-    $plazo = $diasRestantes > 0
-        ? "en los próximos <strong>{$diasRestantes} días</strong>"
-        : "en los próximos <strong>" . DIAS_MINIMOS_TRAS_ADVERTENCIA . " días</strong>";
-    $body = "
-        <h2>Advertencia de cuenta inactiva</h2>
-        <p>Hola {$user['nombre_usuario']},</p>
-        <p>No has iniciado sesión en <strong>{$diasInactivo} días</strong>.</p>
-        <p>Si no accedes a tu cuenta {$plazo},
-        será eliminada automáticamente junto con todos tus datos.</p>
-        <p><a href='" . BASE_URL . "'>Iniciar sesión ahora</a></p>
-        <p>Si deseas mantener tu cuenta, simplemente inicia sesión.</p>
-    ";
+    $e = fn($t) => htmlspecialchars((string) $t, ENT_QUOTES, 'UTF-8');
+    // Nunca se elimina antes de DIAS_MINIMOS_TRAS_ADVERTENCIA días desde este aviso
+    $dias = max($diasRestantes, DIAS_MINIMOS_TRAS_ADVERTENCIA);
+    $subject = "Aviso: tu cuenta de Gestión de Gastos se eliminará en {$dias} días";
+
+    $body = plantillaCorreo([
+        'titulo' => "Tu cuenta se eliminará en {$dias} días por inactividad",
+        'preencabezado' => "Inicia sesión en los próximos {$dias} días si quieres conservar tu cuenta y tus datos.",
+        'contenido' => "<p style='margin:0 0 12px'>Hola <strong>{$e($user['nombre_usuario'])}</strong>,</p>"
+            . "<p style='margin:0'>Tu último inicio de sesión fue el <strong>{$e(fechaLarga($user['ultimo_logueo']))}</strong>, "
+            . "hace {$diasInactivo} días.</p>",
+        'aviso' => [
+            'tipo' => 'peligro',
+            'texto' => "Si no inicias sesión en los próximos <strong>{$dias} días</strong>, tu cuenta se eliminará "
+                . "automáticamente junto con <strong>todos sus datos</strong>: cuentas, movimientos, adjuntos y presupuestos. "
+                . "No se podrá recuperar.",
+        ],
+        'boton' => ['texto' => 'Conservar mi cuenta', 'url' => BASE_URL . '/login'],
+        'pie' => 'Para conservarla basta con iniciar sesión una vez; no tienes que hacer nada más. '
+            . 'Si ya no la necesitas, puedes ignorar este correo.',
+    ]);
 
     return sendEmail($user['correo_electronico'], $subject, $body);
 }

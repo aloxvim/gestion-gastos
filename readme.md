@@ -233,6 +233,84 @@ docker exec -i -e MYSQL_PWD="$ROOT_PASS" gastos_db mysql -uroot gastos_db < back
 
 Cada usuario también puede descargar su propia copia desde la web (**Movimientos → Exportar JSON**, con adjuntos incluidos) e importarla en otra cuenta.
 
+## 🚚 Mover la Instalación a Otro Equipo
+
+No hace falta exportar nada desde la aplicación. La carpeta del proyecto ya lo contiene todo: la base de datos (`mysql-data/`), los adjuntos (`uploads/`), la configuración con las contraseñas (`.env`) y el registro del cron (`cron-data/`). Basta con llevarla al equipo nuevo con dos precauciones: **parar los contenedores antes de copiar** y **conservar los propietarios de los archivos**.
+
+### Método 1: copiar la carpeta (recomendado)
+
+En el **equipo antiguo**, desde la carpeta del proyecto:
+
+```bash
+# 1. Copia de seguridad de la base de datos, por si algo fallara (ver el método 2)
+DB_PASS="$(grep '^DB_APP_PASSWORD=' .env | cut -d= -f2-)"
+docker exec -e MYSQL_PWD="$DB_PASS" gastos_db mysqldump -ugastos_user --no-tablespaces gastos_db > backup_mudanza.sql
+tail -1 backup_mudanza.sql      # debe terminar en "-- Dump completed on ..."
+
+# 2. Parar todo: copiar MySQL en marcha puede corromper la base de datos
+docker compose down
+
+# 3. Empaquetar la carpeta conservando propietarios y permisos
+cd ..
+sudo tar -czpf gestion-gastos-mudanza.tar.gz --numeric-owner --exclude='*/node_modules' gestion-gastos
+ls -lh gestion-gastos-mudanza.tar.gz
+```
+
+Lleva `gestion-gastos-mudanza.tar.gz` al equipo nuevo por un medio de confianza (USB, red local…), **no por la nube**: contiene el `.env` con todas las contraseñas.
+
+En el **equipo nuevo**, con Docker instalado:
+
+```bash
+# 1. Desempaquetar conservando propietarios y permisos
+sudo tar -xzpf gestion-gastos-mudanza.tar.gz --numeric-owner
+cd gestion-gastos
+
+# 2. Si cambia la dirección, actualizar APP_URL (los enlaces de los correos la usan)
+nano .env
+
+# 3. Construir y arrancar
+docker compose up -d --build
+docker compose ps
+```
+
+Comprueba que puedes iniciar sesión, que tus movimientos y presupuestos están y que los adjuntos se abren. Hasta entonces, **no borres nada del equipo antiguo**.
+
+### Método 2: restaurar desde la copia de seguridad
+
+Úsalo si el método 1 falla, o si el equipo nuevo es muy distinto (otra versión de MySQL u otro tipo de procesador, por ejemplo una Raspberry Pi). Necesitas `backup_mudanza.sql`, la carpeta `uploads/` y el `.env` del equipo antiguo.
+
+```bash
+# 1. Código y configuración
+git clone https://github.com/aloxvim/gestion-gastos.git
+cd gestion-gastos
+cp /ruta/a/la/copia/.env .env        # mismas contraseñas que la base de datos antigua
+chmod 600 .env
+nano .env                            # APP_URL, si cambia la dirección
+
+# 2. Adjuntos (sudo y -a: algunos pertenecen al usuario del contenedor)
+sudo cp -a /ruta/a/la/copia/uploads .
+
+# 3. Arrancar solo MySQL y esperar a que termine de crear la base de datos
+#    (por 127.0.0.1: el servidor temporal de la primera vez no escucha por red)
+docker compose up -d db
+until docker exec gastos_db mysqladmin ping -h 127.0.0.1 --silent 2>/dev/null; do sleep 2; done
+
+# 4. Restaurar la copia (como root, porque incluye los triggers)
+ROOT_PASS="$(grep '^DB_ROOT_PASSWORD=' .env | cut -d= -f2-)"
+docker exec -i -e MYSQL_PWD="$ROOT_PASS" gastos_db mysql -uroot gastos_db < /ruta/a/la/copia/backup_mudanza.sql
+
+# 5. Arrancar el resto
+docker compose up -d --build
+```
+
+La copia incluye a todos los usuarios con sus contraseñas, así que no hace falta pasar por la página de instalación.
+
+### Después de la mudanza
+
+- **No enciendas las dos instalaciones a la vez**: dos bots de Telegram con el mismo token se pisan y fallan.
+- Si ha cambiado la dirección, cada usuario tendrá que volver a iniciar sesión y entrar por la nueva (`http://IP-nueva:3000`).
+- Cuando todo funcione, guarda `gestion-gastos-mudanza.tar.gz` y `backup_mudanza.sql` en un lugar seguro o bórralos: contienen todos los datos y contraseñas.
+
 ## 🔑 Contraseñas de la Base de Datos
 
 Las contraseñas de MySQL (`gastos_user` y `root`) están en `.env`. Para cambiarlas en una instalación existente:

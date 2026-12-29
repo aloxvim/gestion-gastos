@@ -60,3 +60,6 @@ backup_*.sql
 
 # Notas personales de ideas aplazadas
 quizá.txt
+
+# Vídeos de demostración (pesan mucho y no forman parte del código)
+videos/
